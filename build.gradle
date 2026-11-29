@@ -1,0 +1,78 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = mod_version
+group = 'cinematicarrival'
+base { archivesName = 'cinematic-beginning' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+neoForge {
+    version = '21.1.267'
+    parchment {
+        minecraftVersion = '1.21.1'
+        mappingsVersion = '2024.11.17'
+    }
+    runs {
+        client { client() }
+        server { server() }
+        // gradlew runAutotest [-Pscenes=all|awakening,...]: plays the intro and scenes, screenshots in run-autotest/screenshots
+        autotest {
+            client()
+            gameDirectory = project.file('run-autotest')
+            systemProperty 'cinematic_beginning.autotest', providers.gradleProperty('scenes').orElse('all').get()
+            systemProperty 'cinematic_beginning.autotest.fps', providers.gradleProperty('fps').orElse('1').get()
+            systemProperty 'cinematic_beginning.autotest.avatar', providers.gradleProperty('avatar').orElse('').get() // -Pavatar=<Figura avatar folder>
+            programArguments.addAll '--width', '1280', '--height', '720'
+        }
+        // gradlew runPacktest -PpackDir=<folder holding a real modpack's mods/>: the same autotest inside that pack
+        packtest {
+            client()
+            gameDirectory = project.file(providers.gradleProperty('packDir').orElse('run-pack').get())
+            systemProperty 'cinematic_beginning.autotest', providers.gradleProperty('scenes').orElse('all').get()
+            systemProperty 'cinematic_beginning.autotest.fps', providers.gradleProperty('fps').orElse('1').get()
+            systemProperty 'cinematic_beginning.autotest.avatar', providers.gradleProperty('avatar').orElse('').get() // -Pavatar=<Figura avatar folder>
+            programArguments.addAll '--width', '1280', '--height', '720'
+        }
+    }
+    mods { cinematic_beginning { sourceSet sourceSets.main } }
+}
+
+repositories {
+    maven { url = 'https://maven.isxander.dev/releases' } // YetAnotherConfigLib
+    exclusiveContent { // Figura, only for testing the compatibility: gradlew runAutotest -Pfigura
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'dev.isxander:yet-another-config-lib:3.8.1+1.21.1-neoforge'
+    if (providers.gradleProperty('figura').isPresent()) runtimeOnly 'maven.modrinth:figura:AvgeQoZm' // 0.1.6+1.21.1 NeoForge
+}
+
+processResources {
+    inputs.property 'version', version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: version }
+}
+
+// the tests see Minecraft too: the addon example (src/test/java/cinematicarrival/api) compiles against the real API
+neoForge.addModdingDependenciesTo(sourceSets.test)
+
+tasks.register('motionRegression', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cinematicarrival.client.anim.MotionRegression'
+}
+tasks.named('check') { dependsOn 'motionRegression' }
+
+tasks.register('bookSequenceRegression', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cinematicarrival.client.render.BookSequenceRegression'
+}
+tasks.named('check') { dependsOn 'bookSequenceRegression' }

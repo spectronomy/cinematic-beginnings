@@ -1,0 +1,126 @@
+package cinematicarrival.client;
+
+import cinematicarrival.client.scene.Film;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.Mth;
+
+import java.util.List;
+
+/** Everything drawn over the picture: eyelids, fades, letterbox bars, subtitles, the skip hint. */
+final class HudOverlay {
+    static void render(GuiGraphics g, float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        int w = g.guiWidth(), h = g.guiHeight();
+        Film f = FilmManager.film;
+        if (f != null) {
+            float t = f.time(partial);
+            for (Film.Overlay o : f.overlays) o.render(g, t, w, h);
+            lids(g, f.lids.at(t), w, h);
+            black(g, Math.max(f.black.at(t), f.transitionDark), w, h);
+            float bar = Config.LETTERBOX.get() ? f.bars.at(t) : 0;
+            int barH = Math.round(h * 0.115f * bar);
+            if (barH > 0) {
+                g.fill(0, 0, w, barH, 0xFF000000);
+                g.fill(0, h - barH, w, h, 0xFF000000);
+            }
+            if (Config.SUBTITLES.get()) subtitles(g, mc.font, f, t, w, h, Math.max(barH, Math.round(h * 0.115f)));
+            skipHint(g, mc.font, f, t, w, h, barH);
+        }
+        black(g, FilmManager.extraBlack(), w, h);
+        loading(g, w, h);
+    }
+
+    /** A long wait for the world behind the black screen still shows life: three slow dots, bottom right. */
+    private static void loading(GuiGraphics g, int w, int h) {
+        long ms = FilmManager.waitingFor();
+        if (ms < 1500) return;
+        float in = Mth.clamp((ms - 1500) / 800f, 0, 1);
+        for (int i = 0; i < 3; i++) {
+            float pulse = 0.5f + 0.5f * Mth.sin(ms / 300f - i * 0.8f);
+            int a = (int) (in * (40 + 120 * pulse)), x = w - 26 + i * 7, y = h - 16;
+            g.fill(x, y, x + 3, y + 3, a << 24 | 0xFFFFFF);
+        }
+    }
+
+    private static void black(GuiGraphics g, float a, int w, int h) {
+        if (a > 0.003f) g.fill(0, 0, w, h, (int) (Mth.clamp(a, 0, 1) * 255) << 24);
+    }
+
+    /** Eyelids: soft-edged dark bands closing from top and bottom, slightly curved in at the corners. */
+    private static void lids(GuiGraphics g, float closed, int w, int h) {
+        if (closed <= 0.003f) return;
+        if (closed >= 0.999f) { g.fill(0, 0, w, h, 0xFF000000); return; }
+        int edge = Math.max(12, h / 7);
+        int reach = Math.round((h / 2f + edge) * closed);
+        g.fill(0, 0, w, Math.max(0, reach - edge), 0xFF000000);
+        g.fillGradient(0, Math.max(0, reach - edge), w, reach, 0xFF000000, 0x00000000);
+        g.fill(0, h - Math.max(0, reach - edge), w, h, 0xFF000000);
+        g.fillGradient(0, h - reach, w, h - Math.max(0, reach - edge), 0x00000000, 0xFF000000);
+        // the corners close first, like the curve of an eye
+        int corner = Math.round(w * 0.22f * closed);
+        int a = (int) (Mth.clamp(closed * 1.6f, 0, 1) * 200);
+        g.fillGradient(0, 0, corner, h, a << 24, 0);
+        for (int i = 0; i < corner; i += 2) { // left and right vignette, cheap gradient by columns
+            int ca = (int) (a * (1 - i / (float) corner));
+            g.fill(i, 0, i + 2, h, ca << 24);
+            g.fill(w - i - 2, 0, w - i, h, ca << 24);
+        }
+    }
+
+    /**
+     * The dialogue's look, for resource packs to restyle (docs/ADDONS.md): a box behind each line, the GUI sprites
+     * dialogue/line and dialogue/narrator (nine-slice, empty by default), and a font of its own, dialogue (the default
+     * font until a pack replaces it).
+     */
+    private static final net.minecraft.resources.ResourceLocation LINE_BOX = cinematicarrival.CinematicArrival.id("dialogue/line"),
+            NARRATOR_BOX = cinematicarrival.CinematicArrival.id("dialogue/narrator");
+    private static final Style DIALOGUE = Style.EMPTY.withFont(cinematicarrival.CinematicArrival.id("dialogue"));
+
+    /** White captions, centred in the lower bar with a quiet fade at each end. */
+    private static void subtitles(GuiGraphics g, Font font, Film f, float t, int w, int h, int barH) {
+        for (Film.Line line : f.lines) {
+            if (t < line.t0() || t > line.t1()) continue;
+            float in = Mth.clamp((t - line.t0()) / 0.35f, 0, 1), out = Mth.clamp((line.t1() - t) / 0.45f, 0, 1);
+            float alpha = Math.min(in, out);
+            if (alpha < 0.02f) continue;
+            String full = line.text().getString();
+            float scale = h > 300 ? 1.25f : 1;
+            List<Component> rows = font.getSplitter().splitLines(full, (int) (w * 0.7f / scale), DIALOGUE).stream()
+                    .map(r -> (Component) Component.literal(r.getString()).withStyle(DIALOGUE)).toList();
+            float y = h - barH / 2f - rows.size() * 5.5f * scale + (1 - in) * 3;
+            g.pose().pushPose();
+            g.pose().translate(w / 2f, y, 0);
+            g.pose().scale(scale, scale, 1);
+            int a = Math.max(4, (int) (alpha * 255)) << 24, widest = 0;
+            for (Component row : rows) widest = Math.max(widest, font.width(row));
+            g.setColor(1, 1, 1, alpha);
+            g.blitSprite(line.narrator() ? NARRATOR_BOX : LINE_BOX, -widest / 2 - 8, -5, widest + 16, rows.size() * 11 + 8);
+            g.setColor(1, 1, 1, 1);
+            for (int i = 0; i < rows.size(); i++)
+                g.drawString(font, rows.get(i), -font.width(rows.get(i)) / 2, i * 11, 0xFFFFFF | a, true);
+            g.pose().popPose();
+        }
+    }
+
+    private static void skipHint(GuiGraphics g, Font font, Film f, float t, int w, int h, int barH) {
+        float hold = FilmManager.skipProgress();
+        float a = hold > 0 ? 1 : (Config.SKIP_HINT.get() ? Mth.clamp(Math.min(t - 1.5f, 6.5f - t), 0, 1) * 0.55f : 0);
+        if (a <= 0.02f || f.handoffProgress(t) > 0) return;
+        Component hint = Component.translatable("cinematic_beginning.skip", Minecraft.getInstance().options.keyJump.getTranslatedKeyMessage());
+        int tw = font.width(hint);
+        int x = w - tw - 14, y = barH > 12 ? h - barH / 2 - 4 : h - 16;
+        int alpha = (int) (a * 255) << 24;
+        g.drawString(font, hint, x, y, 0xC8C8C8 | alpha, false);
+        if (hold > 0) {
+            int bw = Math.round(tw * hold);
+            g.fill(x, y + 10, x + tw, y + 11, 0x40FFFFFF);
+            g.fill(x, y + 10, x + bw, y + 11, 0xE0FFFFFF);
+        }
+    }
+
+    private HudOverlay() {}
+}

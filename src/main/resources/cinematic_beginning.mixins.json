@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "cinematicarrival.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["CameraMixin", "FiguraRendererMixin", "LevelRendererAccess", "PlayerModelMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
