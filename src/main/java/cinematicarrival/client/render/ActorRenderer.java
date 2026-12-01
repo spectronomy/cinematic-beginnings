@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
@@ -40,8 +39,15 @@ public final class ActorRenderer {
         float alpha = Mth.clamp(v[P.ALPHA.ordinal()] * alphaMul, 0, 1);
         if (alpha <= 0.01f) return;
 
-        PlayerSkin skin = player.getSkin();
-        PlayerModel<AbstractClientPlayer> model = model(skin.model() == PlayerSkin.Model.SLIM);
+        //? if >=1.21 {
+        net.minecraft.client.resources.PlayerSkin skin = player.getSkin();
+        ResourceLocation skinTex = skin.texture(), cape = skin.capeTexture();
+        boolean slim = skin.model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+        //?} else {
+        /*ResourceLocation skinTex = player.getSkinTextureLocation(), cape = player.getCloakTextureLocation();
+        boolean slim = "slim".equals(player.getModelName());
+        *///?}
+        PlayerModel<AbstractClientPlayer> model = model(slim);
         pose(model, v, player);
 
         Vec3 hip = a.hipsOf(t, v); // with the procedural bob, and over the planted feet when they are planted
@@ -65,13 +71,13 @@ public final class ActorRenderer {
             int color = FastColor.ARGB32.color((int) (alpha * 255), 255, 255, 255);
             float lid = v[P.EYES.ordinal()];
             // a skin with its own closed eyes (made for Entity Texture Features) blinks with those, half closed first if drawn
-            SkinEyes.Blink own = lid > 0.25f ? SkinEyes.blink(skin.texture()) : null;
-            ResourceLocation tex = own == null ? skin.texture() : lid > 0.7f || own.half() == null ? own.closed() : own.half();
+            SkinEyes.Blink own = lid > 0.25f ? SkinEyes.blink(skinTex) : null;
+            ResourceLocation tex = own == null ? skinTex : lid > 0.7f || own.half() == null ? own.closed() : own.half();
             // fully there, it is drawn like any player (cutout): shader packs put it in their opaque pass with its
             // depth, so a glow drawn later (the rift's rim) stays behind it; translucent only while it fades
             RenderType type = alpha >= 0.999f && partAlpha == null ? RenderType.entityCutoutNoCull(tex) : RenderType.entityTranslucent(tex);
             if (partAlpha == null) {
-                model.renderToBuffer(ps, buffers.getBuffer(type), light, OverlayTexture.NO_OVERLAY, color);
+                Verts.model(model, ps, buffers.getBuffer(type), light, OverlayTexture.NO_OVERLAY, color);
             } else { // materializing: each group of parts fades in on its own
                 VertexConsumer vc = buffers.getBuffer(type);
                 ModelPart[][] groups = {{model.leftLeg, model.rightLeg, model.leftPants, model.rightPants}, {model.body, model.jacket},
@@ -80,20 +86,20 @@ public final class ActorRenderer {
                     float pa = Mth.clamp(partAlpha[i], 0, 1) * alpha;
                     if (pa <= 0.01f) continue;
                     int c = FastColor.ARGB32.color((int) (pa * 255), 255, 255, 255);
-                    for (ModelPart p : groups[i]) if (p.visible) p.render(ps, vc, light, OverlayTexture.NO_OVERLAY, c);
+                    for (ModelPart p : groups[i]) if (p.visible) Verts.part(p, ps, vc, light, OverlayTexture.NO_OVERLAY, c);
                 }
             }
 
-            SkinEyes.Eyes eyes = lid > 0.02f ? SkinEyes.of(skin.texture()) : null; // null for a skin with its own closed eyes
+            SkinEyes.Eyes eyes = lid > 0.02f ? SkinEyes.of(skinTex) : null; // null for a skin with its own closed eyes
             if (eyes != null && (partAlpha == null || partAlpha[3] > 0.99f)) eyelids(model, ps, buffers.getBuffer(type), light, lid, alpha, eyes);
 
-            if (alpha > 0.95f && skin.capeTexture() != null && player.isModelPartShown(PlayerModelPart.CAPE) && partAlpha == null) {
+            if (alpha > 0.95f && cape != null && player.isModelPartShown(PlayerModelPart.CAPE) && partAlpha == null) {
                 ps.pushPose();
                 ps.translate(0, 0, 0.125);
                 float sway = Mth.clamp(a.speed(t) * 16, 0, 40) + Mth.sin(t * 1.3f) * 1.5f + 6;
                 ps.mulPose(Axis.XP.rotationDegrees(sway + v[P.BEND.ordinal()] * 0.5f));
                 ps.mulPose(Axis.YP.rotationDegrees(180));
-                model.renderCloak(ps, buffers.getBuffer(RenderType.entitySolid(skin.capeTexture())), light, OverlayTexture.NO_OVERLAY);
+                model.renderCloak(ps, buffers.getBuffer(RenderType.entitySolid(cape)), light, OverlayTexture.NO_OVERLAY);
                 ps.popPose();
             }
         }
@@ -180,14 +186,15 @@ public final class ActorRenderer {
         float px = e.onHat() ? 9 / 8f : 1, left = e.onHat() ? -4.5f : -4, high = e.onHat() ? -8.5f : -8, z = (e.onHat() ? -4.53f : -4.02f) / 16;
         float top = (high + e.top() * px) / 16, bottom = top + closed * (e.bottom() - e.top() + 1) * px / 16;
         int a = (int) (alpha * 255);
-        PoseStack.Pose pose = ps.last();
+        org.joml.Matrix4f pose = ps.last().pose();
+        org.joml.Vector3f n = ps.last().normal().transform(new org.joml.Vector3f(0, 0, -1)).normalize();
         for (int c = 0; c < 8; c++) {
             float x0 = (left + c * px) / 16, x1 = x0 + px / 16;
             float u = (e.srcU()[c] + 0.5f) / 64, v = (e.srcV()[c] + 0.5f) / 64; // the centre of one texel, stretched over the lid
-            vc.addVertex(pose, x0, top, z).setColor(255, 255, 255, a).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, -1);
-            vc.addVertex(pose, x0, bottom, z).setColor(255, 255, 255, a).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, -1);
-            vc.addVertex(pose, x1, bottom, z).setColor(255, 255, 255, a).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, -1);
-            vc.addVertex(pose, x1, top, z).setColor(255, 255, 255, a).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, -1);
+            Verts.entity(vc, pose, x0, top, z, 255, 255, 255, a, u, v, OverlayTexture.NO_OVERLAY, light, n.x, n.y, n.z);
+            Verts.entity(vc, pose, x0, bottom, z, 255, 255, 255, a, u, v, OverlayTexture.NO_OVERLAY, light, n.x, n.y, n.z);
+            Verts.entity(vc, pose, x1, bottom, z, 255, 255, 255, a, u, v, OverlayTexture.NO_OVERLAY, light, n.x, n.y, n.z);
+            Verts.entity(vc, pose, x1, top, z, 255, 255, 255, a, u, v, OverlayTexture.NO_OVERLAY, light, n.x, n.y, n.z);
         }
         ps.popPose();
     }

@@ -1,5 +1,9 @@
 package cinematicarrival.client;
 
+//? if >=1.21 {
+import net.neoforged.neoforge.common.ModConfigSpec;
+//?} else
+/*import net.minecraftforge.common.ModConfigSpec;*/
 import cinematicarrival.client.scene.Director;
 import cinematicarrival.client.scene.Scene;
 import dev.isxander.yacl3.api.*;
@@ -92,7 +96,7 @@ public final class ConfigScreen {
                             .description(c -> OptionDescription.createBuilder().text(t("portal_color.tip")).customImage(new PortalPreview(c)).build())
                             .binding(Config.PORTAL_COLOR.getDefault(), Config.PORTAL_COLOR::get, Config.PORTAL_COLOR::set)
                             .controller(o -> EnumControllerBuilder.create(o).enumClass(Config.PortalColor.class)
-                                    .formatValue(c -> t("portal_color." + c.name().toLowerCase(java.util.Locale.ROOT)).withColor(c.swatch)))
+                                    .formatValue(c -> t("portal_color." + c.name().toLowerCase(java.util.Locale.ROOT)).withStyle(st -> st.withColor(c.swatch))))
                             .build())
                     .build());
         }
@@ -154,7 +158,7 @@ public final class ConfigScreen {
         FilmManager.preview(scene);
     }
 
-    private static Option<Boolean> toggle(String name, net.neoforged.neoforge.common.ModConfigSpec.BooleanValue value) {
+    private static Option<Boolean> toggle(String name, ModConfigSpec.BooleanValue value) {
         return Option.<Boolean>createBuilder()
                 .name(t(name))
                 .description(OptionDescription.of(t(name + ".tip")))
@@ -163,7 +167,7 @@ public final class ConfigScreen {
                 .build();
     }
 
-    private static Option<String> text(String name, net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<String> value) {
+    private static Option<String> text(String name, ModConfigSpec.ConfigValue<String> value) {
         return Option.<String>createBuilder()
                 .name(t(name))
                 .description(OptionDescription.of(t(name + ".tip")))
@@ -173,7 +177,7 @@ public final class ConfigScreen {
     }
 
     /** One's own lines for a scene, one picked at random each time; an empty list keeps the built-in ones. */
-    private static ListOption<String> lines(String name, net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<List<? extends String>> value) {
+    private static ListOption<String> lines(String name, ModConfigSpec.ConfigValue<List<? extends String>> value) {
         return ListOption.<String>createBuilder()
                 .name(t(name))
                 .description(OptionDescription.of(t(name + ".tip")))
@@ -184,7 +188,7 @@ public final class ConfigScreen {
                 .build();
     }
 
-    private static Option<Double> volume(String name, net.neoforged.neoforge.common.ModConfigSpec.DoubleValue value) {
+    private static Option<Double> volume(String name, ModConfigSpec.DoubleValue value) {
         return Option.<Double>createBuilder()
                 .name(t(name))
                 .description(OptionDescription.of(t(name + ".tip")))

@@ -102,7 +102,7 @@ public final class Film {
 
     /** Fabric rustle on the actor: clothes moving with a gesture. */
     public void rustle(float t, float vol) {
-        cue(t, () -> play(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER.value(), actor.hips(t).subtract(env.anchor), vol * 0.32f,
+        cue(t, () -> play(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER/*? if >=1.21 {*/.value()/*?}*/, actor.hips(t).subtract(env.anchor), vol * 0.32f,
                 1.25f + rnd.nextFloat() * 0.3f));
     }
 
@@ -167,7 +167,7 @@ public final class Film {
         BlockPos below = BlockPos.containing(hips.x, env.ground(hips.x, hips.z) - 0.2, hips.z);
         BlockState s = env.level.getBlockState(below);
         if (s.isAir()) return;
-        SoundType type = s.getSoundType(env.level, below, null);
+        SoundType type = /*? if fabric {*//*s.getSoundType()*//*?} else {*/s.getSoundType(env.level, below, null)/*?}*/;
         play(type.getStepSound(), hips.subtract(env.anchor).add(0, -0.7, 0), type.getVolume() * 0.22f, type.getPitch() * (0.92f + rnd.nextFloat() * 0.12f));
     }
 

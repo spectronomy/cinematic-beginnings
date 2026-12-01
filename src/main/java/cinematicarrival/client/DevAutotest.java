@@ -15,11 +15,6 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.Tags;
 import org.slf4j.Logger;
 
 import java.util.List;
@@ -29,15 +24,15 @@ import java.util.List;
  * screens, records the real intro, then plays scenes in places that suit them, saving screenshots to
  * run-autotest/screenshots. Inert in a normal game.
  */
-@EventBusSubscriber(modid = CinematicArrival.ID, value = Dist.CLIENT)
 final class DevAutotest {
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> PLAINS = cinematicarrival.client.scene.Env.common("plains");
     private static final String SPEC = System.getProperty("cinematic_beginning.autotest", "");
     private static final Logger LOG = LogUtils.getLogger();
     private record Case(String scene, TagKey<Biome> biome) {}
     private static final List<Case> ALL = List.of(
-            new Case("newchapter", null), new Case("intotheunknown", null), new Case("intotheunknown", Tags.Biomes.IS_PLAINS),
-            new Case("riftwater", Tags.Biomes.IS_PLAINS), // a ring of water round the spot: it must not show through the rift
-            new Case("riftstep", Tags.Biomes.IS_PLAINS), // a lawn that drops a block on one side: the rift must take the level side
+            new Case("newchapter", null), new Case("intotheunknown", null), new Case("intotheunknown", PLAINS),
+            new Case("riftwater", PLAINS), // a ring of water round the spot: it must not show through the rift
+            new Case("riftstep", PLAINS), // a lawn that drops a block on one side: the rift must take the level side
             new Case("terrainwalk", null),
             new Case("eyes", null)); // the face up close while the head turns: avatar eyes must follow, blinking must close the eyes
 
@@ -46,10 +41,11 @@ final class DevAutotest {
     private static long phaseAt;
     private static float lastShot = -10;
     private static Film watched;
+    private static Class<?> lastScreen;
+    private static boolean sawHud;
     private static boolean sawIntro, dressed, sawWait;
 
-    @SubscribeEvent
-    static void onTick(ClientTickEvent.Post e) {
+    static void tick() {
         if (SPEC.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         if (cases == null) {
@@ -66,7 +62,11 @@ final class DevAutotest {
             mc.setScreen(null);
             return;
         }
-        if (phase == 0 && mc.screen instanceof TitleScreen) {
+        if (phase == 0 && mc.screen != null && mc.screen.getClass() != lastScreen) {
+            lastScreen = mc.screen.getClass();
+            LOG.info("[autotest] waiting for the title screen, on {}", lastScreen.getName());
+        }
+        if (phase == 0 && mc.screen instanceof TitleScreen && mc.getOverlay() == null) { // resources loaded
             phase = 1;
             eyesSelfTest();
             CreateWorldScreen.openFresh(mc, mc.screen);
@@ -74,7 +74,11 @@ final class DevAutotest {
             phase = 2;
             c.getUiState().setName("cinematic-autotest");
             c.getUiState().setSeed("arrival");
-            c.onCreate();
+            try { // private in vanilla; reflection keeps the dev-only autotest free of access transformers
+                var create = CreateWorldScreen.class.getDeclaredMethod("onCreate");
+                create.setAccessible(true);
+                create.invoke(c);
+            } catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
         } else if (phase == 2 && mc.player != null) {
             if (!dressed) { dressed = true; wearFiguraAvatar(mc); }
             if (!sawWait && FilmManager.waitingFor() > 3000) { sawWait = true; shot(mc, "intro_waiting"); } // the loading dots
@@ -82,11 +86,14 @@ final class DevAutotest {
             if (f != null) { sawIntro = true; record(mc, f, "intro_" + f.id); }
             else if (sawIntro && !FilmManager.active()) { phase = 3; phaseAt = Util.getMillis(); shot(mc, "intro_after"); }
             else if (!sawIntro && Util.getMillis() - phaseAt > 0 && mc.player.tickCount > 1200) throw new IllegalStateException("No intro played");
+        } else if (phase == 3 && !sawHud && Util.getMillis() - phaseAt > 1500) {
+            sawHud = true;
+            shot(mc, "intro_hud"); // the HUD and the hand are back after the fade
         } else if (phase == 3 && SPEC.contains("colours") && colourStep >= 0) {
             colourTour(mc);
         } else if (phase == 3 && SPEC.contains("config") && configStep >= 0) {
             configTour(mc);
-        } else if (phase == 3 && Util.getMillis() - phaseAt > 2500) {
+        } else if (phase == 3 && Util.getMillis() - phaseAt > 2500 && sawHud) {
             if (++index >= cases.size()) { LOG.info("[autotest] done"); mc.stop(); return; }
             Case c = cases.get(index);
             phase = 4;
@@ -213,7 +220,7 @@ final class DevAutotest {
      * red cuffs, so the screenshots show whether the hero wears the avatar and whether it follows the hero's pose.
      */
     private static void wearFiguraAvatar(Minecraft mc) {
-        if (!net.neoforged.fml.ModList.get().isLoaded("figura")) return;
+        if (!cinematicarrival.Platform.isLoaded("figura")) return;
         String own = System.getProperty("cinematic_beginning.autotest.avatar", ""); // -Pavatar=<folder>: another avatar
         java.nio.file.Path avatar = own.isEmpty() ? mc.gameDirectory.toPath().resolve("../tools/figura-test-avatar").normalize() : java.nio.file.Path.of(own);
         if (!java.nio.file.Files.isDirectory(avatar)) { LOG.warn("[autotest] no Figura test avatar at {}", avatar); return; }

@@ -17,7 +17,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Random;
 
@@ -36,7 +35,7 @@ public final class FilmManager {
     private static long holdStart;
     private static MusicTrack music;
     /** A terrain renderer that replaces vanilla's: the vanilla section grid is not what it draws. */
-    private static final boolean OTHER_TERRAIN = net.neoforged.fml.ModList.get().isLoaded("sodium") || net.neoforged.fml.ModList.get().isLoaded("embeddium");
+    private static final boolean OTHER_TERRAIN = cinematicarrival.Platform.isLoaded("sodium") || cinematicarrival.Platform.isLoaded("embeddium");
 
     /** The player's first arrival (scene: the one the server asks for, null for the player's own setting). */
     public static void playIntro(String scene) {
@@ -102,7 +101,7 @@ public final class FilmManager {
     static void tick() {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null) { if (film != null || pending) reset(); return; }
+        if (p == null || mc.level == null) { reset(); return; } // logged out (or not in yet)
         if (pending) {
             if (spinning) spin = (spin + 9) % 360;
             if (!ready(mc, p)) return;
@@ -143,7 +142,7 @@ public final class FilmManager {
      * True once every chunk in reach has arrived and is built.
      */
     private static boolean terrainBuilt(Minecraft mc, BlockPos at) {
-        ViewArea area = ((cinematicarrival.client.mixin.LevelRendererAccess) mc.levelRenderer).cinematic_beginning$viewArea();
+        ViewArea area = ((cinematicarrival.mixin.LevelRendererAccess) mc.levelRenderer).cinematic_beginning$viewArea();
         SectionRenderDispatcher builder = mc.levelRenderer.getSectionRenderDispatcher();
         ClientLevel level = mc.level;
         int reach = mc.options.getEffectiveRenderDistance(), cx = SectionPos.blockToSectionCoord(at.getX()), cz = SectionPos.blockToSectionCoord(at.getZ());
@@ -170,7 +169,7 @@ public final class FilmManager {
             if (sp.y() < lowest || dx * dx + dz * dz >= reach * reach) continue; // the server sends this whole circle
             LevelChunk chunk = level.getChunkSource().getChunk(sp.x(), sp.z(), false);
             if (chunk == null) { built = false; continue; } // not here yet
-            if (chunk.isSectionEmpty(sp.y())) continue; // only air, nothing to pop in
+            if (chunk.getSection(chunk.getSectionIndexFromSectionY(sp.y())).hasOnlyAir()) continue; // only air, nothing to pop in
             built = false;
             // like vanilla: once its light is in; a few hundred a tick, so nothing waits on one huge batch
             if (s.isDirty() && queued < 400 && level.getLightEngine().lightOnInSection(sp)) {
@@ -200,7 +199,7 @@ public final class FilmManager {
         film = f;
         mc.getToasts().clear(); // a toast still showing would sit over the film; new ones are refused meanwhile (ClientEvents)
         Config.LAST.set(f.id);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new cinematicarrival.api.FilmEvent.Start(f.id));
+        cinematicarrival.api.FilmEvent.post(new cinematicarrival.api.FilmEvent.Start(f.id));
         if (guiHidden == null) guiHidden = mc.options.hideGui; // the film hides all HUD, also what other mods draw (minimaps...)
         mc.options.hideGui = true;
         if (pendingPreview) tellServer(true);
@@ -233,7 +232,7 @@ public final class FilmManager {
         if (skipped) fadeFromBlackUntil = endedAt + 700;
         if (f != null) {
             release();
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new cinematicarrival.api.FilmEvent.End(f.id, skipped));
+            cinematicarrival.api.FilmEvent.post(new cinematicarrival.api.FilmEvent.End(f.id, skipped));
         }
     }
 
@@ -244,12 +243,27 @@ public final class FilmManager {
     /** Only to a server that has the mod: a server without it would not know the message. */
     private static void tellServer(boolean playing) {
         var c = Minecraft.getInstance().getConnection();
-        if (c != null && c.hasChannel(Network.FilmState.TYPE)) PacketDistributor.sendToServer(new Network.FilmState(playing));
+        if (c == null) return;
+        Network.FilmState m = new Network.FilmState(playing);
+        //? if fabric && >=1.21 {
+        /*if (net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(Network.FilmState.TYPE))
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(m);
+        *///?} elif fabric {
+        /*if (net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(cinematicarrival.CinematicArrival.id("film_state"))) {
+            var b = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            m.write(b);
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(cinematicarrival.CinematicArrival.id("film_state"), b);
+        }
+        *///?} elif forge {
+        /*if (Network.CHANNEL.isRemotePresent(c.getConnection())) Network.CHANNEL.sendToServer(m);
+        *///?} else {
+        if (c.hasChannel(Network.FilmState.TYPE)) net.neoforged.neoforge.network.PacketDistributor.sendToServer(m);
+        //?}
     }
 
     static void reset() {
         serverTexts = cinematicarrival.Network.Texts.NONE; // another server, other texts
-        if (film != null) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new cinematicarrival.api.FilmEvent.End(film.id, true));
+        if (film != null) cinematicarrival.api.FilmEvent.post(new cinematicarrival.api.FilmEvent.End(film.id, true));
         film = null;
         pending = false;
         spinning = false;

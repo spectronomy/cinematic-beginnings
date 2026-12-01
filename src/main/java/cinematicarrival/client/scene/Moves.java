@@ -78,7 +78,7 @@ public final class Moves {
         var pos = net.minecraft.core.BlockPos.containing(w.x, f.env.ground(w.x, w.z) - 0.2, w.z);
         var s = f.env.level.getBlockState(pos);
         if (s.isAir()) return;
-        var type = s.getSoundType(f.env.level, pos, null);
+        var type = /*? if fabric {*//*s.getSoundType()*//*?} else {*/s.getSoundType(f.env.level, pos, null)/*?}*/;
         f.play(type.getStepSound(), rel, type.getVolume() * 0.18f, type.getPitch());
     }
 

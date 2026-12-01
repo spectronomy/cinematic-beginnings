@@ -1,6 +1,9 @@
 package cinematicarrival.client;
 
+//? if >=1.21 {
 import net.neoforged.neoforge.common.ModConfigSpec;
+//?} else
+/*import net.minecraftforge.common.ModConfigSpec;*/
 
 import java.util.List;
 
@@ -22,19 +25,16 @@ public final class Config {
     public static final ModConfigSpec.EnumValue<Mode> MODE = B.comment("AUTO: suited to the place, RANDOM: any that fits, FIXED: always the chosen scene (if it fits)")
             .defineEnum("mode", Mode.AUTO);
     public static final ModConfigSpec.ConfigValue<String> FIXED_SCENE = B.define("fixedScene", "newchapter");
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED = B.comment("Scenes that are never picked")
-            .defineListAllowEmpty("disabledScenes", List.of(), () -> "", o -> o instanceof String);
-    public static final ModConfigSpec.EnumValue<PortalColor> PORTAL_COLOR = B.comment("Colour of the rift in Into the Unknown").defineEnum("portalColor", PortalColor.BLUE);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED = cinematicarrival.ServerConfig.strings(B.comment("Scenes that are never picked"), "disabledScenes");
+    public static final ModConfigSpec.EnumValue<PortalColor> PORTAL_COLOR = B.comment("Colour of the rift in Into the Unknown").defineEnum("portalColor", PortalColor.PURPLE);
     public static final ModConfigSpec.BooleanValue LETTERBOX = B.define("letterbox", true);
     public static final ModConfigSpec.BooleanValue DIALOGUE = B.comment("Character and narrator lines").define("dialogue", true);
     public static final ModConfigSpec.BooleanValue SUBTITLES = B.comment("Show lines as text").define("subtitles", true);
     public static final ModConfigSpec.BooleanValue SKIP_HINT = B.define("skipHint", true);
     public static final ModConfigSpec.BooleanValue CALM = B.comment("Calm camera: no handheld shake, and soft fades through black instead of camera flights between shots")
             .define("calmCamera", false);
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_UNKNOWN = B.comment("Your own lines for Into the Unknown, one picked at random (empty: the built-in ones)")
-            .defineListAllowEmpty("linesIntoTheUnknown", List.of(), () -> "", o -> o instanceof String);
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_CHAPTER = B.comment("Your own narrator lines for New Chapter, one picked at random (empty: the built-in ones)")
-            .defineListAllowEmpty("linesNewChapter", List.of(), () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_UNKNOWN = cinematicarrival.ServerConfig.strings(B.comment("Your own lines for Into the Unknown, one picked at random (empty: the built-in ones)"), "linesIntoTheUnknown");
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_CHAPTER = cinematicarrival.ServerConfig.strings(B.comment("Your own narrator lines for New Chapter, one picked at random (empty: the built-in ones)"), "linesNewChapter");
     public static final ModConfigSpec.ConfigValue<String> CHAPTER_TITLE = B.comment("The heading in New Chapter (empty: \"Chapter One\")").define("chapterTitle", "");
     public static final ModConfigSpec.ConfigValue<String> CHAPTER_NAME = B.comment("The name under the heading (empty: the world's or server's name)").define("chapterName", "");
     public static final ModConfigSpec.ConfigValue<String> DIVIDER_COLOR = B.comment("Colour of the ornament under the chapter heading, #RRGGBB")

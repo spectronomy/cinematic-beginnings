@@ -1,6 +1,7 @@
 # Cinematic: Beginning for modpack authors
 
-You can ship the mod set up the way you want it. Your players then see the intro you prepared without changing any
+This works the same on every build of the mod (NeoForge 1.21.1, Fabric 1.21.1, Forge 1.20.1, Fabric 1.20.1; on Fabric
+the config files come through Forge Config API Port). You can ship the mod set up the way you want it. Your players then see the intro you prepared without changing any
 settings themselves. This takes no code and no extra mods: two config files and, if you like, a theme folder.
 
 | What you want | What to put in your pack |
@@ -9,15 +10,19 @@ settings themselves. This takes no code and no extra mods: two config files and,
 | Intro rules and texts for every world | `defaultconfigs/cinematic_beginning-server.toml` |
 | Your own look: pages, dialogue boxes, font, texts, music | the folder `config/cinematic_beginning/theme/` |
 
+**On 1.20.1** (Forge, and Fabric with Forge Config API Port) the loader has no game-wide server config and copies only
+server configs from `defaultconfigs/`: ship your client settings as `config/cinematic_beginning-client.toml`, and
+`defaultconfigs/cinematic_beginning-server.toml` is copied into each new world's `serverconfig/` folder.
+
 ---
 
 ## 1. Settings for every player
 
-1. In the game, open Mods → Cinematic: Beginning → Config and set everything the way you want.
+1. In the game, open Mods → Cinematic: Beginning → Config (on Fabric through ModMenu) and set everything the way you want.
 2. Copy `config/cinematic_beginning-client.toml` from your game folder into your pack as
    `defaultconfigs/cinematic_beginning-client.toml`.
 
-On a player's first start, NeoForge copies that file to `config/`. Later the player can still change the settings,
+On a player's first start, the loader copies that file to `config/`. Later the player can still change the settings,
 and an update of your pack keeps their changes. To force your settings on every update instead, ship the file as
 `config/cinematic_beginning-client.toml`.
 
@@ -32,7 +37,7 @@ Every setting has a comment in the file.
 
 ## 2. Every world
 
-On the first start, NeoForge copies `defaultconfigs/cinematic_beginning-server.toml` to
+On the first start, the loader copies `defaultconfigs/cinematic_beginning-server.toml` to
 `config/cinematic_beginning-server.toml`. That file applies to every world in the game folder, and to a server
 running your pack. A single world can still have its own copy in `<world>/serverconfig/cinematic_beginning-server.toml`,
 which then wins for that world.

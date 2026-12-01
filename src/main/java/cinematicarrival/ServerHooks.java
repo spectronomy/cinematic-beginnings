@@ -1,23 +1,17 @@
 package cinematicarrival;
 
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.stats.Stats;
-import net.minecraft.world.entity.player.Player;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -25,29 +19,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Decides who gets an intro and shields them while it plays. Touches nothing in the world. */
-@EventBusSubscriber(modid = CinematicArrival.ID)
+/** Decides who gets an intro and shields them while it plays. Touches nothing in the world. Called from the mixins in cinematicarrival.mixin. */
 public final class ServerHooks {
+    /** On a player once they have had (or skipped) their arrival in this world; kept through death, so it never replays. */
+    public static final String ARRIVED = CinematicArrival.ID + ".arrived";
     /** Players inside a film -> server tick when the shield expires on its own (a client that never reports back). */
     private static final Map<UUID, Long> PROTECTED = new HashMap<>();
-    private static final long MAX_FILM_TICKS = 20 * 120;
+    /** Newcomers -> tick to give up on them: some loaders only learn a little after login whether the client has the mod. */
+    private static final Map<UUID, Long> WAITING = new HashMap<>();
+    private static final long MAX_FILM_TICKS = 20 * 120, MAX_WAIT_TICKS = 20 * 5;
     private static long tick;
 
-    @SubscribeEvent
-    static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || p.getData(CinematicArrival.ARRIVED)) return;
-        p.setData(CinematicArrival.ARRIVED, true); // marked now: a crash or quit mid-film must not replay it
+    public static void onLogin(ServerPlayer p) {
+        if (p.getTags().contains(ARRIVED)) return;
+        p.addTag(ARRIVED); // marked now: a crash or quit mid-film must not replay it
         // a world that already had this player before the mod was installed: no intro for a veteran
         if (p.getStats().getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)) > 20 * 30) return;
-        if (!ServerConfig.INTRO.get() || !p.connection.hasChannel(Network.PlayIntro.TYPE)) return; // off here, or a client without the mod
-        protect(p);
-        PacketDistributor.sendToPlayer(p, new Network.PlayIntro(ServerConfig.SCENE.get(), false, Network.Texts.fromConfig()));
+        if (ServerConfig.INTRO.get()) WAITING.put(p.getUUID(), tick + MAX_WAIT_TICKS);
+    }
+
+    public static void onRespawn(ServerPlayer from, ServerPlayer to) {
+        if (from.getTags().contains(ARRIVED)) to.addTag(ARRIVED);
     }
 
     /** /cinematic replay [players] [scene]: operators only, it is a tool for building worlds and for development. */
-    @SubscribeEvent
-    static void onCommands(RegisterCommandsEvent e) {
-        e.getDispatcher().register(Commands.literal("cinematic").requires(s -> s.hasPermission(2))
+    public static void registerCommands(CommandDispatcher<CommandSourceStack> d) {
+        d.register(Commands.literal("cinematic").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("replay")
                         .executes(c -> replay(c.getSource(), List.of(c.getSource().getPlayerOrException()), ""))
                         .then(Commands.argument("players", EntityArgument.players())
@@ -61,9 +58,9 @@ public final class ServerHooks {
     private static int replay(CommandSourceStack source, Collection<ServerPlayer> players, String scene) {
         int sent = 0;
         for (ServerPlayer p : players) {
-            if (!p.connection.hasChannel(Network.PlayIntro.TYPE)) continue; // nothing to play it with
+            if (!Network.hasMod(p)) continue; // nothing to play it with
             protect(p);
-            PacketDistributor.sendToPlayer(p, new Network.PlayIntro(scene, true, Network.Texts.fromConfig()));
+            Network.send(p, new Network.PlayIntro(scene, true, Network.Texts.fromConfig()));
             sent++;
         }
         int n = sent;
@@ -73,6 +70,7 @@ public final class ServerHooks {
     }
 
     static void filmState(ServerPlayer p, boolean playing) {
+        if (p == null) return;
         if (!playing) { PROTECTED.remove(p.getUUID()); return; }
         // previews: only where the shield cannot be abused
         var server = p.getServer();
@@ -87,24 +85,33 @@ public final class ServerHooks {
         return !p.level().isClientSide && PROTECTED.containsKey(p.getUUID());
     }
 
-    @SubscribeEvent
-    static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) { PROTECTED.remove(e.getEntity().getUUID()); }
+    public static void onLogout(ServerPlayer p) {
+        PROTECTED.remove(p.getUUID());
+        WAITING.remove(p.getUUID());
+    }
 
-    @SubscribeEvent
-    static void onTick(ServerTickEvent.Post e) {
+    public static void onTick(MinecraftServer server) {
         tick++;
         if (!PROTECTED.isEmpty()) PROTECTED.values().removeIf(until -> until < tick);
+        if (WAITING.isEmpty()) return;
+        WAITING.entrySet().removeIf(e -> {
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            if (p == null) return true;
+            if (!Network.hasMod(p)) return e.getValue() < tick; // a client without the mod, once it is clear
+            protect(p);
+            Network.send(p, new Network.PlayIntro(ServerConfig.SCENE.get(), false, Network.Texts.fromConfig()));
+            return true;
+        });
     }
 
-    @SubscribeEvent
-    static void onDamage(LivingIncomingDamageEvent e) {
-        if (e.getEntity() instanceof Player p && isProtected(p) && !e.getSource().is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY))
-            e.setCanceled(true);
+    /** Whether to refuse this hurt: a player inside a film takes no damage, except what nothing may stop (the void, /kill). */
+    public static boolean shield(Player p, DamageSource source) {
+        return isProtected(p) && !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 
-    @SubscribeEvent
-    static void onTarget(LivingChangeTargetEvent e) {
-        if (e.getNewAboutToBeSetTarget() instanceof Player p && isProtected(p)) e.setCanceled(true);
+    /** Whether to refuse a mob this target: nothing hunts a player inside a film. */
+    public static boolean unseen(Object target) {
+        return target instanceof Player p && isProtected(p);
     }
 
     private ServerHooks() {}

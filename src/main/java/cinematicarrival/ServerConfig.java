@@ -1,6 +1,9 @@
 package cinematicarrival;
 
+//? if >=1.21 {
 import net.neoforged.neoforge.common.ModConfigSpec;
+//?} else
+/*import net.minecraftforge.common.ModConfigSpec;*/
 
 import java.util.List;
 
@@ -20,12 +23,10 @@ public final class ServerConfig {
             .define("scene", "", o -> o instanceof String s && s.matches("[a-z0-9_.\\-]*"));
 
     // what this server's films say, for every player on it (a player's own lines, set in their settings, still win)
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_CHAPTER = B
-            .comment("The narrator's line in New Chapter, e.g. a welcome to your server; one is picked at random (empty: the built-in ones). Keep it short: a line shows for at most about five seconds")
-            .defineListAllowEmpty("linesNewChapter", List.of(), () -> "", o -> o instanceof String);
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_UNKNOWN = B
-            .comment("What the hero says as the rift closes in Into the Unknown; one is picked at random (empty: the built-in ones)")
-            .defineListAllowEmpty("linesIntoTheUnknown", List.of(), () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_CHAPTER = strings(B
+            .comment("The narrator's line in New Chapter, e.g. a welcome to your server; one is picked at random (empty: the built-in ones). Keep it short: a line shows for at most about five seconds"), "linesNewChapter");
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES_UNKNOWN = strings(B
+            .comment("What the hero says as the rift closes in Into the Unknown; one is picked at random (empty: the built-in ones)"), "linesIntoTheUnknown");
     public static final ModConfigSpec.ConfigValue<String> CHAPTER_TITLE = B
             .comment("The heading in New Chapter (empty: \"Chapter One\" in the player's language)")
             .define("chapterTitle", "", o -> o instanceof String);
@@ -34,6 +35,14 @@ public final class ServerConfig {
             .define("chapterName", "", o -> o instanceof String);
 
     public static final ModConfigSpec SPEC = B.build();
+
+    /** A list of texts, empty by default. */
+    public static ModConfigSpec.ConfigValue<List<? extends String>> strings(ModConfigSpec.Builder b, String name) {
+        //? if >=1.21 {
+        return b.defineListAllowEmpty(name, List.of(), () -> "", o -> o instanceof String);
+        //?} else
+        /*return b.defineListAllowEmpty(List.of(name), List::of, o -> o instanceof String);*/
+    }
 
     private ServerConfig() {}
 }

@@ -8,8 +8,10 @@ import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+//? if >=1.21 {
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackSelectionConfig;
+//?}
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
@@ -17,8 +19,6 @@ import net.minecraft.server.packs.repository.PackCompatibility;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.flag.FeatureFlagSet;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.AddPackFindersEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -28,27 +28,35 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * A modpack's own look for the films (docs/MODPACKS.md): config/cinematic_beginning/theme, laid out like a resource
  * pack (assets/cinematic_beginning/...), is always on and above every other pack, so it ships with the pack's config
  * and nobody has to switch it on. Its page art is checked whenever resources load.
  */
-final class Theme {
-    static final Path DIR = FMLPaths.CONFIGDIR.get().resolve(CinematicArrival.ID).resolve("theme");
+public final class Theme {
+    static final Path DIR = cinematicarrival.Platform.configDir().resolve(CinematicArrival.ID).resolve("theme");
     private static final int PAGE_W = 80, PAGE_H = 128;
     private static final Component NAME = Component.literal("Cinematic: Beginning theme");
     private static final Logger LOG = LogUtils.getLogger();
 
-    /** The folder as a resource pack, looked for on every reload, so F3+T picks up a folder made meanwhile. */
-    static void addPack(AddPackFindersEvent e) {
-        if (e.getPackType() != PackType.CLIENT_RESOURCES) return;
-        e.addRepositorySource(add -> {
-            if (!Files.isDirectory(DIR)) return;
-            var info = new PackLocationInfo(CinematicArrival.ID + "/theme", NAME, PackSource.BUILT_IN, Optional.empty());
-            var meta = new Pack.Metadata(Component.literal("config/" + CinematicArrival.ID + "/theme"), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of(), false);
-            add.accept(new Pack(info, new PathPackResources.PathResourcesSupplier(DIR), meta, new PackSelectionConfig(true, Pack.Position.TOP, false)));
-        });
+    /** The folder as a resource pack, looked for on every reload, so F3+T picks up a folder made meanwhile (PackRepositoryMixin). */
+    public static void addPack(Consumer<Pack> add) {
+        if (!Files.isDirectory(DIR)) return;
+        Component description = Component.literal("config/" + CinematicArrival.ID + "/theme");
+        String id = CinematicArrival.ID + "/theme";
+        //? if >=1.21 {
+        var info = new PackLocationInfo(id, NAME, PackSource.BUILT_IN, Optional.empty());
+        //? if neoforge {
+        var meta = new Pack.Metadata(description, PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of(), false);
+        //?} else
+        /*var meta = new Pack.Metadata(description, PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of());*/
+        add.accept(new Pack(info, new PathPackResources.PathResourcesSupplier(DIR), meta, new PackSelectionConfig(true, Pack.Position.TOP, false)));
+        //?} else {
+        /*var meta = new Pack.Info(description, net.minecraft.SharedConstants.getCurrentVersion().getPackVersion(PackType.CLIENT_RESOURCES), FeatureFlagSet.of());
+        add.accept(Pack.create(id, NAME, true, name -> new PathPackResources(name, DIR, true), meta, PackType.CLIENT_RESOURCES, Pack.Position.TOP, false, PackSource.BUILT_IN));
+        *///?}
     }
 
     /** The theme's page art: a wrong size or an unreadable file goes to the log and to a toast with the file's name. */
@@ -72,7 +80,11 @@ final class Theme {
             LOG.warn("[cinematic_beginning] theme: could not look through {}", gui, ex);
         }
         for (Component c : problems) LOG.warn("[cinematic_beginning] theme {}: {}", DIR, c.getString());
-        if (!problems.isEmpty()) SystemToast.addOrUpdate(Minecraft.getInstance().getToasts(), SystemToast.SystemToastId.PACK_LOAD_FAILURE, NAME, problems.get(0));
+        if (problems.isEmpty()) return;
+        //? if >=1.21 {
+        SystemToast.addOrUpdate(Minecraft.getInstance().getToasts(), SystemToast.SystemToastId.PACK_LOAD_FAILURE, NAME, problems.get(0));
+        //?} else
+        /*SystemToast.addOrUpdate(Minecraft.getInstance().getToasts(), SystemToast.SystemToastIds.PACK_LOAD_FAILURE, NAME, problems.get(0));*/
     }
 
     /** Every 2x2 cell of one colour: the built-in pages' pixel size. */

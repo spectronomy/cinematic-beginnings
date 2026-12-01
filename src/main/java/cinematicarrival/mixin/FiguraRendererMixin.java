@@ -1,4 +1,4 @@
-package cinematicarrival.client.mixin;
+package cinematicarrival.mixin;
 
 import cinematicarrival.client.FilmManager;
 import org.spongepowered.asm.mixin.Mixin;

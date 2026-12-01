@@ -1,38 +1,44 @@
 package cinematicarrival.client;
 
-import cinematicarrival.CinematicArrival;
 import cinematicarrival.client.render.ActorRenderer;
 import cinematicarrival.client.render.Puppet;
 import cinematicarrival.client.scene.Film;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.*;
 
-/** Game-bus hooks: the film takes over the camera, HUD, input and music while it plays, and gives them back after. */
-@EventBusSubscriber(modid = CinematicArrival.ID, value = Dist.CLIENT)
+/**
+ * The film takes over the camera, HUD, input and music while it plays, and gives them back after. Called from the
+ * mixins in cinematicarrival.mixin (plain Minecraft, the same on every loader), and renderLevel from each loader's
+ * world-render event (CinematicArrivalClient).
+ */
 public final class ClientEvents {
-    @SubscribeEvent
-    static void onTick(ClientTickEvent.Post e) { FilmManager.tick(); }
+    /** This frame's partial tick (frozen while the game is paused). */
+    public static float partialTick() {
+        //? if >=1.21 {
+        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        //?} else
+        /*return Minecraft.getInstance().getFrameTime();*/
+    }
 
-    @SubscribeEvent
-    static void onLogout(ClientPlayerNetworkEvent.LoggingOut e) { FilmManager.reset(); }
+    public static void tick() {
+        FilmManager.tick();
+        DevAutotest.tick();
+    }
 
-    @SubscribeEvent
-    static void onRenderLevel(RenderLevelStageEvent e) {
+    /** In the world, right after its entities: the hero and the film's props. */
+    public static void renderLevel(PoseStack ps, Vec3 cam, float partialTick) {
         Film f = FilmManager.film;
-        if (f == null || e.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
-        float t = f.time(e.getPartialTick().getGameTimeDeltaPartialTick(false));
-        Vec3 cam = e.getCamera().getPosition();
-        PoseStack ps = e.getPoseStack();
+        if (f == null) return;
+        float t = f.time(partialTick);
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         for (Film.Prop p : f.props) p.prepare(t);
         if (!f.hideActor) {
@@ -54,111 +60,77 @@ public final class ClientEvents {
 
     // -------------------------------------------------------------- camera, fog
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onFov(ViewportEvent.ComputeFov e) {
+    /** The field of view, after vanilla and every other mod have had their say. */
+    public static double fov(double fov, float partialTick, boolean configured) {
         // the unseen turn before a film: a wide lens, so a few steps round cover every side (and the ground nearby)
-        if (FilmManager.spinning() && e.usedConfiguredFov()) { e.setFOV(110); return; }
+        if (FilmManager.spinning() && configured) return 110;
         Film f = FilmManager.film;
-        if (f == null || !e.usedConfiguredFov() || f.lastCamera() == null) return;
+        if (f == null || !configured || f.lastCamera() == null) return fov;
         // the last shot lands on the player's own field of view (with its sprint/potion modifiers)
-        float k = f.handoffProgress(f.time((float) e.getPartialTick()));
-        e.setFOV(Mth.lerp(k * k, f.lastCamera().fov(), e.getFOV()));
+        float k = f.handoffProgress(f.time(partialTick));
+        return Mth.lerp(k * k, f.lastCamera().fov(), fov);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onFog(ViewportEvent.RenderFog e) {
+    /** After vanilla has set the fog: the world appears from the actor outward, from arm's length to the horizon. */
+    public static void fog(float partialTick) {
         Film f = FilmManager.film;
         if (f == null) return;
-        float v = f.voidness.at(f.time((float) e.getPartialTick()));
+        float v = f.voidness.at(f.time(partialTick));
         if (v <= 0.001f) return;
-        // the world appears from the actor outward: the fog wall starts at arm's length and runs to the horizon
-        float far = e.getFarPlaneDistance();
+        float far = RenderSystem.getShaderFogEnd();
         float reach = Mth.lerp((float) Math.pow(1 - v, 2.2), 1.5f, far);
-        e.setNearPlaneDistance(Math.max(0, reach * 0.35f - 1));
-        e.setFarPlaneDistance(reach);
-        e.setCanceled(true);
+        RenderSystem.setShaderFogStart(Math.max(0, reach * 0.35f - 1));
+        RenderSystem.setShaderFogEnd(reach);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onFogColor(ViewportEvent.ComputeFogColor e) {
+    /** The fog (and sky) colour, rgb in place; false when the film leaves it alone. */
+    public static boolean fogColor(float[] rgb, float partialTick) {
         Film f = FilmManager.film;
-        if (f == null) return;
-        float v = f.voidness.at(f.time((float) e.getPartialTick()));
-        if (v <= 0.001f) return;
+        if (f == null) return false;
+        float v = f.voidness.at(f.time(partialTick));
+        if (v <= 0.001f) return false;
         int c = f.voidColor;
         float k = Math.min(1, v * 1.3f);
-        e.setRed(Mth.lerp(k, e.getRed(), (c >> 16 & 255) / 255f));
-        e.setGreen(Mth.lerp(k, e.getGreen(), (c >> 8 & 255) / 255f));
-        e.setBlue(Mth.lerp(k, e.getBlue(), (c & 255) / 255f));
+        rgb[0] = Mth.lerp(k, rgb[0], (c >> 16 & 255) / 255f);
+        rgb[1] = Mth.lerp(k, rgb[1], (c >> 8 & 255) / 255f);
+        rgb[2] = Mth.lerp(k, rgb[2], (c & 255) / 255f);
+        return true;
     }
 
-    @SubscribeEvent
-    static void onHand(RenderHandEvent e) { if (FilmManager.active()) e.setCanceled(true); }
-
     /** The real player stays invisible while the film plays, also with third-person view or first-person body mods. */
-    @SubscribeEvent
-    static void onRenderPlayer(RenderPlayerEvent.Pre e) {
-        if (FilmManager.film != null && e.getEntity() == Minecraft.getInstance().player) e.setCanceled(true);
+    public static boolean hidePlayer(Entity e) {
+        return FilmManager.film != null && e == Minecraft.getInstance().player;
     }
 
     /** The actor's stand-in (for Figura) is nobody in the world: no name over its head. */
-    @SubscribeEvent
-    static void onNameTag(RenderNameTagEvent e) {
-        if (Puppet.isDrawing(e.getEntity())) e.setCanRender(net.neoforged.neoforge.common.util.TriState.FALSE);
-    }
-
-    @SubscribeEvent
-    static void onHighlight(RenderHighlightEvent.Block e) { if (FilmManager.active()) e.setCanceled(true); }
+    public static boolean hideName(Entity e) { return Puppet.isDrawing(e); }
 
     // -------------------------------------------------------------- HUD
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    static void onLayer(RenderGuiLayerEvent.Pre e) {
+    /** Before the HUD: false to leave it out; it fades back in after a film. */
+    public static boolean hudBefore(GuiGraphics g) {
         float a = FilmManager.hudAlpha();
-        if (a <= 0.001f) e.setCanceled(true);
-        else if (a < 1) e.getGuiGraphics().setColor(1, 1, 1, a);
+        if (a <= 0.001f) return false;
+        if (a < 1) g.setColor(1, 1, 1, a);
+        return true;
     }
 
-    @SubscribeEvent
-    static void onLayerPost(RenderGuiLayerEvent.Post e) {
-        if (FilmManager.hudAlpha() < 1) e.getGuiGraphics().setColor(1, 1, 1, 1);
+    public static void hudAfter(GuiGraphics g) {
+        if (FilmManager.hudAlpha() < 1) g.setColor(1, 1, 1, 1);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onGui(RenderGuiEvent.Post e) {
-        HudOverlay.render(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+    /** Over the HUD (also when F1 hides it), under any screen: the cinema bars, lines, fades. */
+    public static void overlay(float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
+        HudOverlay.render(g, partialTick);
+        g.flush();
     }
 
-    @SubscribeEvent
-    static void onToast(ToastAddEvent e) { if (FilmManager.active()) e.setCanceled(true); }
-
-    @SubscribeEvent
-    static void onMusic(SelectMusicEvent e) { if (FilmManager.active()) e.overrideMusic(null); }
-
-    // -------------------------------------------------------------- input: nothing moves the player meanwhile
-
-    @SubscribeEvent
-    static void onMove(MovementInputUpdateEvent e) {
-        if (!FilmManager.active()) return;
-        var in = e.getInput();
-        in.forwardImpulse = in.leftImpulse = 0;
-        in.up = in.down = in.left = in.right = in.jumping = in.shiftKeyDown = false;
-    }
-
-    @SubscribeEvent
-    static void onTurn(CalculatePlayerTurnEvent e) {
-        if (FilmManager.active()) e.setMouseSensitivity(-1 / 3.0); // vanilla maps this to zero turning
-    }
-
-    @SubscribeEvent
-    static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {
-        if (FilmManager.active()) { e.setCanceled(true); e.setSwingHand(false); }
-    }
-
-    @SubscribeEvent
-    static void onScreen(net.neoforged.neoforge.client.event.ScreenEvent.Opening e) {
-        if (FilmManager.film != null && (e.getNewScreen() instanceof AbstractContainerScreen<?> || e.getNewScreen() instanceof ChatScreen))
-            e.setCanceled(true);
+    /** Containers and chat stay shut while a film plays. */
+    public static boolean refuse(Screen s) {
+        return FilmManager.film != null && (s instanceof AbstractContainerScreen<?> || s instanceof ChatScreen);
     }
 
     private ClientEvents() {}

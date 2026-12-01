@@ -8,7 +8,10 @@ Two ways to change the mod:
 - **Addon mods.** New scenes, replacing a built-in scene, reacting while a film plays, and starting a scene from your
   code.
 
-Everything here targets Minecraft 1.21.1 with NeoForge, mod id `cinematic_beginning`.
+The mod exists for NeoForge 1.21.1, Fabric 1.21.1, Forge 1.20.1 and Fabric 1.20.1, mod id `cinematic_beginning`.
+The API is the same on all of them; only how you listen for its two events depends on the loader (sections 3 and 5).
+On 1.20.1 the dialogue boxes of section 1 are the same files: the mod draws them itself there, since 1.20.1 has no GUI
+sprites.
 
 ---
 
@@ -56,15 +59,16 @@ settings (*Texts* tab). Theirs win over the language files.
 
 ## 2. Setting up an addon
 
-- A NeoForge 1.21.1 mod. Everything in this API is **client side**.
+- A mod for one of the loaders above. Everything in this API is **client side**.
 - Build against the mod's jar without shipping it:
   ```groovy
   dependencies {
-      compileOnly files('libs/cinematic-beginning-1.0.0.jar')
+      compileOnly files('libs/cinematic-beginning-1.0.0+1.21.1-neoforge.jar') // the jar for your loader and version
       // to try it in your dev client, also: runtimeOnly the same jar and YetAnotherConfigLib v3
   }
   ```
-- Declare the dependency in your `neoforge.mods.toml`:
+- Declare the dependency in your `neoforge.mods.toml` (Forge: `mods.toml` with `mandatory = true` in place of `type`;
+  Fabric: `"depends": { "cinematic_beginning": "*" }` in `fabric.mod.json`):
   ```toml
   [[dependencies.yourmod]]
   modId = "cinematic_beginning"
@@ -88,10 +92,16 @@ A scene is a class that implements `cinematicarrival.client.scene.Scene`:
 | `suitability(Env)` | How well the scene fits this place. 0 means never. The built-in scenes say 3. In the default mode the mod weighs the scenes by fit × fit. |
 | `build(Film)` | Fills in the film: the camera, the hero, words, sounds. If the place turns out wrong, throw `new Scene.Unfit("why")` and another scene is tried. |
 
-Register it from your client entry point on the **mod** event bus:
+Register it from your client entry point. NeoForge and Forge: on the **mod** event bus.
 
 ```java
 modBus.addListener((RegisterScenesEvent e) -> e.register(new SunriseScene()));
+```
+
+Fabric: in your `ClientModInitializer`.
+
+```java
+RegisterScenesEvent.EVENT.register(e -> e.register(new SunriseScene()));
 ```
 
 `RegisterScenesEvent` (package `cinematicarrival.api`) is fired once as the client finishes loading. Registering a
@@ -192,11 +202,19 @@ good camera spots, use `Cams.around(env, focus, yaw, distance, height)`, `Cams.s
 
 ## 5. When a film plays
 
-Two events on `NeoForge.EVENT_BUS`, on the client, in package `cinematicarrival.api`:
+Two events on the client, in package `cinematicarrival.api`. NeoForge: on `NeoForge.EVENT_BUS`; Forge: on
+`MinecraftForge.EVENT_BUS`:
 
 ```java
 NeoForge.EVENT_BUS.addListener((FilmEvent.Start e) -> myOverlay.hide());          // e.scene(): the scene's id
 NeoForge.EVENT_BUS.addListener((FilmEvent.End e) -> myOverlay.show());            // e.skipped(): skipped or not
+```
+
+Fabric:
+
+```java
+FilmEvent.START.register(e -> myOverlay.hide());
+FilmEvent.END.register(e -> myOverlay.show());
 ```
 
 While a film plays the mod already hides the HUD (it sets the F1 state, so most mods' overlays follow), keeps the player
@@ -225,7 +243,7 @@ texts, set in their settings, come first.
 ## 7. What stays stable
 
 **API version 1.** Within 1.x these keep working:
-- `cinematicarrival.api.*` (`RegisterScenesEvent`, `FilmEvent`).
+- `cinematicarrival.api.*` (`RegisterScenesEvent`, `FilmEvent`, on Fabric their `EVENT`, `START` and `END`).
 - The `Scene` interface.
 - The public methods of `Film`, `Shot`, `Env`, `Actor`, `Cams`, `Moves`, `P` and `Ease` used above.
 - `FilmManager.preview`.

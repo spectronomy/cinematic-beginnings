@@ -1,4 +1,4 @@
-package cinematicarrival.client.mixin;
+package cinematicarrival.mixin;
 
 import cinematicarrival.client.render.ActorRenderer;
 import cinematicarrival.client.render.Puppet;

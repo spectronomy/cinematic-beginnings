@@ -1,7 +1,6 @@
 package cinematicarrival.client.render;
 
 import com.mojang.logging.LogUtils;
-import net.neoforged.fml.ModList;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -9,7 +8,7 @@ import java.util.UUID;
 
 /** Figura, when it is installed: does the player wear an avatar? Asked by reflection, since Figura is optional. */
 final class Figura {
-    private static final boolean LOADED = ModList.get().isLoaded("figura");
+    private static final boolean LOADED = cinematicarrival.Platform.isLoaded("figura");
     private static Method avatarOf;
     private static Field data;
     private static boolean unfamiliar;

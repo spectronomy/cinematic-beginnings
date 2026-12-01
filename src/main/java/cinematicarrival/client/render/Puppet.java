@@ -27,7 +27,7 @@ public final class Puppet extends RemotePlayer {
     /** Drawing it threw once: the actor renderer takes over for good, a film must never crash the game. */
     static boolean failed;
     /** Mods that give players their own models through the player renderer (Customizable Player Models, Ears). */
-    static final boolean MODEL_MODS = net.neoforged.fml.ModList.get().isLoaded("cpm") || net.neoforged.fml.ModList.get().isLoaded("ears");
+    static final boolean MODEL_MODS = cinematicarrival.Platform.isLoaded("cpm") || cinematicarrival.Platform.isLoaded("ears");
 
     private Puppet(ClientLevel level, GameProfile profile) { super(level, profile); }
 
@@ -68,7 +68,7 @@ public final class Puppet extends RemotePlayer {
         d.setRenderHitBoxes(false);
         pose = v;
         try {
-            d.render(p, 0, 0, 0, yaw, mc.getTimer().getGameTimeDeltaPartialTick(false), own, buffers, light);
+            d.render(p, 0, 0, 0, yaw, cinematicarrival.client.ClientEvents.partialTick(), own, buffers, light);
         } catch (RuntimeException e) {
             LogUtils.getLogger().error("[cinematic_beginning] could not draw the hero with the Figura avatar, drawing the skin instead", e);
             failed = true;

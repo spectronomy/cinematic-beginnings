@@ -98,7 +98,7 @@ final class HudOverlay {
             int a = Math.max(4, (int) (alpha * 255)) << 24, widest = 0;
             for (Component row : rows) widest = Math.max(widest, font.width(row));
             g.setColor(1, 1, 1, alpha);
-            g.blitSprite(line.narrator() ? NARRATOR_BOX : LINE_BOX, -widest / 2 - 8, -5, widest + 16, rows.size() * 11 + 8);
+            box(g, line.narrator() ? NARRATOR_BOX : LINE_BOX, -widest / 2 - 8, -5, widest + 16, rows.size() * 11 + 8);
             g.setColor(1, 1, 1, 1);
             for (int i = 0; i < rows.size(); i++)
                 g.drawString(font, rows.get(i), -font.width(rows.get(i)) / 2, i * 11, 0xFFFFFF | a, true);
@@ -123,4 +123,49 @@ final class HudOverlay {
     }
 
     private HudOverlay() {}
+
+    /** The dialogue box: a GUI sprite (docs/ADDONS.md), empty unless a resource pack draws one. */
+    private static void box(GuiGraphics g, net.minecraft.resources.ResourceLocation sprite, int x, int y, int w, int h) {
+        //? if >=1.21 {
+        g.blitSprite(sprite, x, y, w, h);
+        //?} else {
+        /*// 1.20 has no GUI sprites: the same file, nine-sliced as its .png.mcmeta says (else stretched), like 1.21 draws it
+        Box b = BOXES.computeIfAbsent(sprite, HudOverlay::load).orElse(null);
+        if (b == null) return;
+        if (b.border() < 0) { g.blit(b.tex(), x, y, w, h, 0, 0, 1, 1, 1, 1); return; }
+        int e = b.border(), W = b.w(), H = b.h();
+        int[][] cols = {{x, e, 0, e}, {x + e, w - 2 * e, e, W - 2 * e}, {x + w - e, e, W - e, e}};
+        int[][] rows = {{y, e, 0, e}, {y + e, h - 2 * e, e, H - 2 * e}, {y + h - e, e, H - e, e}};
+        for (int[] c : cols) for (int[] r : rows) // corners as they are, edges and middle tiled
+            for (int dx = 0; c[3] > 0 && dx < c[1]; dx += c[3])
+                for (int dy = 0; r[3] > 0 && dy < r[1]; dy += r[3]) {
+                    int cw = Math.min(c[3], c[1] - dx), ch = Math.min(r[3], r[1] - dy);
+                    g.blit(b.tex(), c[0] + dx, r[0] + dy, cw, ch, c[2], r[2], cw, ch, W, H);
+                }
+        *///?}
+    }
+
+    //? if <1.21 {
+    /*private record Box(net.minecraft.resources.ResourceLocation tex, int w, int h, int border) {}
+
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, java.util.Optional<Box>> BOXES = new java.util.HashMap<>();
+
+    private static java.util.Optional<Box> load(net.minecraft.resources.ResourceLocation sprite) {
+        var tex = sprite.withPath(p -> "textures/gui/sprites/" + p + ".png");
+        var rm = Minecraft.getInstance().getResourceManager();
+        if (rm.getResource(tex).isEmpty()) return java.util.Optional.empty();
+        try (var in = rm.getResource(tex.withSuffix(".mcmeta")).orElseThrow().openAsReader()) {
+            var s = com.google.gson.JsonParser.parseReader(in).getAsJsonObject().getAsJsonObject("gui").getAsJsonObject("scaling");
+            if ("nine_slice".equals(s.get("type").getAsString()))
+                return java.util.Optional.of(new Box(tex, s.get("width").getAsInt(), s.get("height").getAsInt(), s.get("border").getAsInt()));
+        } catch (Exception ignored) { } // no (readable) nine-slice: stretched
+        return java.util.Optional.of(new Box(tex, 1, 1, -1));
+    }
+    *///?}
+
+    /** Resources reloaded: a resource pack may have brought other dialogue boxes. */
+    static void reset() {
+        //? if <1.21
+        /*BOXES.clear();*/
+    }
 }

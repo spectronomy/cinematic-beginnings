@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "cinematicarrival.mixin",
+  "compatibilityLevel": "JAVA_17",${refmap}
+  "mixins": ["CommandsMixin", "MinecraftServerMixin", "MobMixin", "PlayerListMixin", "ServerPlayerMixin"],
+  "client": ["CameraMixin", "FiguraRendererMixin", "FogRendererMixin", "GameRendererMixin", "GuiMixin", "ItemInHandRendererMixin",
+    "KeyboardInputMixin", "LevelRendererAccess", "LevelRendererMixin", "LivingEntityRendererMixin", "MinecraftMixin",
+    "MouseHandlerMixin", "MusicManagerMixin", "PackRepositoryMixin", "PlayerModelMixin", "PlayerRendererMixin", "ToastComponentMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

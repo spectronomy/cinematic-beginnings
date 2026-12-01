@@ -47,8 +47,8 @@ public final class NewChapter implements Scene {
             ZOOM = 7.6f, ZOOM_END = 12.2f, INK_FADE = 12.3f, INK_DUR = 1.6f, TITLE = 13.0f;
     private static final ResourceLocation WORLD = CinematicArrival.id("textures/gui/page_world.png");
     private static final ResourceLocation GLOW = CinematicArrival.id("textures/gui/glow.png");
-    private static final ResourceLocation SHELF = ResourceLocation.withDefaultNamespace("textures/block/bookshelf.png");
-    private static final ResourceLocation PLANKS = ResourceLocation.withDefaultNamespace("textures/block/oak_planks.png");
+    private static final ResourceLocation SHELF = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/block/bookshelf.png");
+    private static final ResourceLocation PLANKS = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/block/oak_planks.png");
     /** The picture on the right page, in page-art texels (40x64 page) and in the book model's page pixels (5x8). */
     private static final float PIC_U0 = 4, PIC_V0 = 5, PIC_U1 = 36, PIC_V1 = 29;
 
@@ -171,14 +171,14 @@ public final class NewChapter implements Scene {
 
         room(m, t);
         Lighting.setupFor3DItems();
-        var buffers = g.bufferSource();
+        var buffers = cinematicarrival.client.render.Verts.normalized(g.bufferSource()); // lit like 1.21 on 1.20 too
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.FACING, Direction.SOUTH),
-                pose, buffers, LightTexture.pack(13, 13), OverlayTexture.NO_OVERLAY, net.neoforged.neoforge.client.model.data.ModelData.EMPTY, null);
+                pose, buffers, LightTexture.pack(13, 13), OverlayTexture.NO_OVERLAY);
         pose.pushPose();
         bookPose(pose, open);
         ResourceLocation tex = bookTexture(BookSequence.at(flip1, flip2));
         // The GUI reflects Y and the book has almost zero-thickness covers and sheets: draw both sides.
-        bookModel.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(tex)), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, -1);
+        cinematicarrival.client.render.Verts.model(bookModel, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(tex)), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, -1);
         pose.popPose();
         g.flush();
         pose.popPose();
@@ -243,14 +243,14 @@ public final class NewChapter implements Scene {
         float flicker = 0.94f + Mth.sin(t * 7.3f) * 0.02f + Mth.sin(t * 2.9f) * 0.03f;
         for (int pass = 0; pass < 2; pass++) {
             RenderSystem.setShaderTexture(0, pass == 0 ? PLANKS : SHELF);
-            BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            BufferBuilder b = cinematicarrival.client.render.Verts.begin();
             if (pass == 0) {
                 for (int x = -4; x < 5; x++) for (int z = -2; z < 5; z++) tile(b, m, flicker, x, 0, z, x + 1, 0, z, x + 1, 0, z + 1, x, 0, z + 1);
             } else {
                 for (int x = -4; x < 5; x++) for (int y = 0; y < 4; y++) tile(b, m, flicker, x, y + 1, -2, x + 1, y + 1, -2, x + 1, y, -2, x, y, -2);
                 for (int z = -2; z < 5; z++) for (int y = 0; y < 4; y++) tile(b, m, flicker, -4, y + 1, z + 1, -4, y + 1, z, -4, y, z, -4, y, z + 1);
             }
-            BufferUploader.drawWithShader(b.buildOrThrow());
+            cinematicarrival.client.render.Verts.draw(b);
         }
         RenderSystem.enableCull();
     }
@@ -262,7 +262,7 @@ public final class NewChapter implements Scene {
             float x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
             float d = (float) Math.sqrt((x - 0.5f) * (x - 0.5f) + (y - 1.2f) * (y - 1.2f) * 1.4f + (z - 0.5f) * (z - 0.5f));
             float light = (0.06f + 0.78f * (float) Math.exp(-d * d / 6.5f)) * flicker;
-            b.addVertex(m, x, y, z).setUv(uv[i][0], uv[i][1]).setColor(Math.min(1, light * 1.08f), light * 0.86f, light * 0.64f, 1);
+            cinematicarrival.client.render.Verts.texColor(b, m, x, y, z, uv[i][0], uv[i][1], Math.min(1, light * 1.08f), light * 0.86f, light * 0.64f, 1);
         }
     }
 
@@ -278,8 +278,7 @@ public final class NewChapter implements Scene {
         RenderSystem.disableDepthTest();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_PARTICLES);
-        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        boolean any = false;
+        BufferBuilder b = cinematicarrival.client.render.Verts.begin();
         for (int i = 0; i < 36; i++) {
             float t0 = 0.8f + r.nextFloat() * (ZOOM - 0.6f), dur = 2.2f + r.nextFloat() * 1.4f;
             double ang = r.nextDouble() * Math.PI * 2, rad = 0.9 + r.nextDouble() * 1.1;
@@ -292,16 +291,14 @@ public final class NewChapter implements Scene {
             Vector3f p = new Vector3f(from).lerp(to, e).add(0, Mth.sin(k * Mth.PI) * 0.6f, 0);
             Vector3f s = m.transformPosition(p);
             float a = Math.min(1, Math.min(k / 0.2f, (1 - k) / 0.25f)) * alpha;
-            var sprite = atlas.getSprite(ResourceLocation.withDefaultNamespace("sga_" + ch));
+            var sprite = atlas.getSprite(ResourceLocation.fromNamespaceAndPath("minecraft", "sga_" + ch));
             float half = 6.5f;
-            b.addVertex(s.x - half, s.y + half, 0).setUv(sprite.getU0(), sprite.getV1()).setColor(1, 1, 1, a);
-            b.addVertex(s.x + half, s.y + half, 0).setUv(sprite.getU1(), sprite.getV1()).setColor(1, 1, 1, a);
-            b.addVertex(s.x + half, s.y - half, 0).setUv(sprite.getU1(), sprite.getV0()).setColor(1, 1, 1, a);
-            b.addVertex(s.x - half, s.y - half, 0).setUv(sprite.getU0(), sprite.getV0()).setColor(1, 1, 1, a);
-            any = true;
+            cinematicarrival.client.render.Verts.texColor(b, null, s.x - half, s.y + half, 0, sprite.getU0(), sprite.getV1(), 1, 1, 1, a);
+            cinematicarrival.client.render.Verts.texColor(b, null, s.x + half, s.y + half, 0, sprite.getU1(), sprite.getV1(), 1, 1, 1, a);
+            cinematicarrival.client.render.Verts.texColor(b, null, s.x + half, s.y - half, 0, sprite.getU1(), sprite.getV0(), 1, 1, 1, a);
+            cinematicarrival.client.render.Verts.texColor(b, null, s.x - half, s.y - half, 0, sprite.getU0(), sprite.getV0(), 1, 1, 1, a);
         }
-        var mesh = b.build();
-        if (any && mesh != null) BufferUploader.drawWithShader(mesh);
+        cinematicarrival.client.render.Verts.draw(b);
         RenderSystem.enableDepthTest();
     }
 
@@ -313,10 +310,10 @@ public final class NewChapter implements Scene {
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, WORLD);
-        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        BufferBuilder b = cinematicarrival.client.render.Verts.begin();
         float[][] uv = {{PIC_U0 / 40, PIC_V1 / 64}, {PIC_U0 / 40, PIC_V0 / 64}, {PIC_U1 / 40, PIC_V0 / 64}, {PIC_U1 / 40, PIC_V1 / 64}};
-        for (int i = 0; i < 4; i++) b.addVertex(c[i].x, c[i].y, 0).setUv(uv[i][0], uv[i][1]).setColor(1, 1, 1, alpha);
-        BufferUploader.drawWithShader(b.buildOrThrow());
+        for (int i = 0; i < 4; i++) cinematicarrival.client.render.Verts.texColor(b, null, c[i].x, c[i].y, 0, uv[i][0], uv[i][1], 1, 1, 1, alpha);
+        cinematicarrival.client.render.Verts.draw(b);
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
     }

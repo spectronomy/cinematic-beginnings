@@ -22,7 +22,7 @@ public final class Director {
     public static void collectAddonScenes() {
         Map<String, Scene> all = new LinkedHashMap<>();
         for (Scene s : SCENES) all.put(s.id(), s);
-        net.neoforged.fml.ModLoader.postEvent(new cinematicarrival.api.RegisterScenesEvent(all));
+        cinematicarrival.api.RegisterScenesEvent.post(all);
         SCENES = List.copyOf(all.values());
         LOG.info("[cinematic_beginning] scenes: {}", all.keySet());
     }

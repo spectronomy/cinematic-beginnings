@@ -5,6 +5,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -13,7 +14,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.neoforge.common.Tags;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,6 +23,20 @@ import java.util.Map;
  * which way the view opens up. Scenes only ask; nothing here changes the world.
  */
 public final class Env {
+    /** The loaders' common biome tags ("c:is_plains" since 1.21; before: Forge's "forge:is_plains", Fabric's "c:plains"). */
+    public static TagKey<net.minecraft.world.level.biome.Biome> common(String name) {
+        //? if >=1.21 {
+        return TagKey.create(net.minecraft.core.registries.Registries.BIOME, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "is_" + name));
+        //?} elif forge {
+        /*return TagKey.create(net.minecraft.core.registries.Registries.BIOME, new net.minecraft.resources.ResourceLocation("forge", "is_" + name));
+        *///?} else
+        /*return TagKey.create(net.minecraft.core.registries.Registries.BIOME, new net.minecraft.resources.ResourceLocation("c", name));*/
+    }
+
+    private static final TagKey<net.minecraft.world.level.biome.Biome> C_SNOWY = common("snowy"), C_SWAMP = common("swamp"),
+            C_DESERT = common("desert"), C_BADLANDS = common("badlands"), C_MOUNTAIN = common("mountain"),
+            C_WINDSWEPT = common("windswept"), C_FOREST = common("forest"), C_PLAINS = common("plains");
+
     public enum Biome { PLAINS, FOREST, JUNGLE, DESERT, SNOW, MOUNTAIN, SWAMP, BEACH, OTHER }
 
     public final Level level;
@@ -36,16 +50,16 @@ public final class Env {
         this.anchor = anchor;
         BlockPos p = BlockPos.containing(anchor);
         Holder<net.minecraft.world.level.biome.Biome> b = level.getBiome(p);
-        snowy = b.is(Tags.Biomes.IS_SNOWY) || b.value().coldEnoughToSnow(p) || level.getBlockState(p).is(BlockTags.SNOW);
+        snowy = b.is(C_SNOWY) || b.value().coldEnoughToSnow(p) || level.getBlockState(p).is(BlockTags.SNOW);
         water = b.is(BiomeTags.IS_BEACH) || b.is(BiomeTags.IS_OCEAN) || b.is(BiomeTags.IS_RIVER);
-        if (b.is(Tags.Biomes.IS_SWAMP)) biome = Biome.SWAMP;
-        else if (b.is(Tags.Biomes.IS_DESERT) || b.is(Tags.Biomes.IS_BADLANDS)) biome = Biome.DESERT;
+        if (b.is(C_SWAMP)) biome = Biome.SWAMP;
+        else if (b.is(C_DESERT) || b.is(C_BADLANDS)) biome = Biome.DESERT;
         else if (b.is(BiomeTags.IS_JUNGLE)) biome = Biome.JUNGLE;
-        else if (b.is(BiomeTags.IS_MOUNTAIN) || b.is(Tags.Biomes.IS_MOUNTAIN) || b.is(Tags.Biomes.IS_WINDSWEPT)) biome = Biome.MOUNTAIN;
+        else if (b.is(BiomeTags.IS_MOUNTAIN) || b.is(C_MOUNTAIN) || b.is(C_WINDSWEPT)) biome = Biome.MOUNTAIN;
         else if (snowy) biome = Biome.SNOW;
         else if (water) biome = Biome.BEACH;
-        else if (b.is(BiomeTags.IS_FOREST) || b.is(BiomeTags.IS_TAIGA) || b.is(Tags.Biomes.IS_FOREST)) biome = Biome.FOREST;
-        else if (b.is(Tags.Biomes.IS_PLAINS) || b.is(BiomeTags.IS_SAVANNA)) biome = Biome.PLAINS;
+        else if (b.is(BiomeTags.IS_FOREST) || b.is(BiomeTags.IS_TAIGA) || b.is(C_FOREST)) biome = Biome.FOREST;
+        else if (b.is(C_PLAINS) || b.is(BiomeTags.IS_SAVANNA)) biome = Biome.PLAINS;
         else biome = Biome.OTHER;
     }
 

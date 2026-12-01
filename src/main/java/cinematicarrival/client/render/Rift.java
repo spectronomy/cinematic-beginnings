@@ -162,17 +162,17 @@ public final class Rift implements Film.Prop {
         float[][] corners = back ? new float[][]{{x - h, y - h}, {x - h, y + h}, {x + h, y + h}, {x + h, y - h}}
                 : new float[][]{{x - h, y - h}, {x + h, y - h}, {x + h, y + h}, {x - h, y + h}};
         for (float[] c : corners)
-            vc.addVertex(m, c[0], c[1], z).setColor(r, g, b, a).setUv(0.5f, 0.5f).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
-                    .setLight(net.minecraft.client.renderer.LightTexture.FULL_BRIGHT).setNormal(0, 0, back ? -1 : 1);
+            Verts.entity(vc, m, c[0], c[1], z, r, g, b, a, 0.5f, 0.5f, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, 0, 0, back ? -1 : 1);
     }
 
     private static void cell(VertexConsumer vc, Matrix4f m, float x, float y, float z, float size, int rgb, float alpha) {
         float h = size / 2;
         int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255, a = (int) (Mth.clamp(alpha, 0, 1) * 255);
-        vc.addVertex(m, x - h, y - h, z).setColor(r, g, b, a);
-        vc.addVertex(m, x + h, y - h, z).setColor(r, g, b, a);
-        vc.addVertex(m, x + h, y + h, z).setColor(r, g, b, a);
-        vc.addVertex(m, x - h, y + h, z).setColor(r, g, b, a);
+        Verts.color(vc, m, x - h, y - h, z, r, g, b, a);
+        Verts.color(vc, m, x + h, y - h, z, r, g, b, a);
+        Verts.color(vc, m, x + h, y + h, z, r, g, b, a);
+        Verts.color(vc, m, x - h, y + h, z, r, g, b, a);
     }
 
     static float hash(int a, int b, int c) {
