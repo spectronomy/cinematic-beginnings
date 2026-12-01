@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://modrinth.com/project/cinematic-begginings"><img src="docs/media/links/modrinth.png" alt="Project on Modrinth" width="66"></a>
-  <a href="https://github.com/spectronomy/cinematic-beginnings-source"><img src="docs/media/links/github.png" alt="Source on GitHub" width="66"></a>
+  <a href="https://github.com/spectronomy/cinematic-beginnings"><img src="docs/media/links/github.png" alt="Source on GitHub" width="66"></a>
   <picture><img src="docs/media/links/curseforge.png" alt="CurseForge" width="66"></picture>
 </p>
 
@@ -46,7 +46,7 @@ The build places the JAR for each loader in `versions/<target>/build/libs/`. To 
 
 ## Report a problem
 
-Include your Minecraft, NeoForge, and mod versions, the scene that was playing, and the steps to reproduce it. If you use shaders or a custom avatar, include their names and attach the relevant part of `latest.log` if available. [Open an issue](https://github.com/spectronomy/cinematic-beginnings-source/issues)
+Include your Minecraft, NeoForge, and mod versions, the scene that was playing, and the steps to reproduce it. If you use shaders or a custom avatar, include their names and attach the relevant part of `latest.log` if available. [Open an issue](https://github.com/spectronomy/cinematic-beginnings/issues)
 
 ## License
 
