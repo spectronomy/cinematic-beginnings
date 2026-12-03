@@ -5,6 +5,7 @@ import cinematicarrival.client.scene.Env;
 import cinematicarrival.client.scene.Film;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
@@ -69,18 +70,39 @@ public final class Rift implements Film.Prop {
      * drawn exactly as in the film.
      */
     public static void preview(net.minecraft.client.gui.GuiGraphics g, int palette, float x, float y, float px, float t) {
+        float s = px / HEIGHT, open = 0.93f + 0.07f * Mth.sin(t * 1.6f);
+        Rift rift = new Rift(null, Vec3.ZERO, 0, palette);
+        //? if >=1.21.11 {
+        /*// into a texture of its own (Gui3D), big enough for the rim's glow and the drifting shards
+        int x0 = (int) Math.floor(x - s * 1.4f), y0 = (int) Math.floor(y - s * (HEIGHT + 0.8f)), x1 = (int) Math.ceil(x + s * 1.4f), y1 = (int) Math.ceil(y + s * 0.5f);
+        Gui3D.draw(g, x0, y0, x1, y1, (ps, buffers) -> {
+            ps.translate(x - x0, y - y0, 0);
+            ps.scale(s, -s, s);
+            turn(ps, t);
+            rift.draw(ps.last().pose(), buffers, t, open, -1, false);
+        });
+        *///?} else {
         PoseStack ps = g.pose();
         ps.pushPose();
         ps.translate(x, y, 120);
-        float s = px / HEIGHT;
         ps.scale(s, -s, s);
-        new Rift(null, Vec3.ZERO, 0, palette).draw(ps.last().pose(), g.bufferSource(), t, 0.93f + 0.07f * Mth.sin(t * 1.6f), -1, false);
+        turn(ps, t);
+        rift.draw(ps.last().pose(), g.bufferSource(), t, open, -1, false);
         g.flush();
         ps.popPose();
+        //?}
     }
 
-    /** A rim colour of a palette: the light the rift casts, for the settings' preview. */
-    public static int glow(int palette) { return PALETTES[palette][1][2]; }
+    /**
+     * The preview's rift as it stands in the world, turning slowly and seen a little from above, so its depth (the
+     * shards drifting round it, the glow in front of the swirl) shows; the GUI has no perspective, only this turn.
+     */
+    private static void turn(PoseStack ps, float t) {
+        ps.translate(0, HEIGHT / 2, 0);
+        ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(12));
+        ps.mulPose(com.mojang.math.Axis.YP.rotationDegrees(Mth.sin(t * 0.45f) * 35));
+        ps.translate(0, -HEIGHT / 2, 0);
+    }
 
     /**
      * The rift standing at the origin of m, o open (0..1), since seconds after it closed (negative: not yet); backing:
@@ -163,7 +185,7 @@ public final class Rift implements Film.Prop {
                 : new float[][]{{x - h, y - h}, {x + h, y - h}, {x + h, y + h}, {x - h, y + h}};
         for (float[] c : corners)
             Verts.entity(vc, m, c[0], c[1], z, r, g, b, a, 0.5f, 0.5f, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
-                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, 0, 0, back ? -1 : 1);
+                    LightTexture.FULL_BRIGHT, 0, 0, back ? -1 : 1);
     }
 
     private static void cell(VertexConsumer vc, Matrix4f m, float x, float y, float z, float size, int rgb, float alpha) {

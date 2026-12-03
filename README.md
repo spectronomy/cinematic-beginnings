@@ -10,7 +10,7 @@
 
 # Cinematic: Beginning
 
-A mod for **Minecraft Java Edition** on NeoForge 1.21.1, Fabric 1.21.1 and 1.20.1, and Forge 1.20.1 that plays a short cinematic the first time you enter a world. Each intro leads into the terrain around your spawn and hands control back in first person. It uses your Minecraft skin or your Figura avatar when available.
+A mod for **Minecraft Java Edition** on NeoForge 1.21.1, Forge 1.20.1, and Fabric 1.20.1, 1.21.1, 1.21.11, 26.1.1, 26.1.2, 26.2, and 26.3 that plays a short cinematic the first time you enter a world. Each intro leads into the terrain around your spawn and hands control back in first person. The cinematic uses your Minecraft skin or, on supported builds up to Minecraft 1.21.1, your Figura avatar.
 
 <p align="center">
   <img src="docs/media/into-the-unknown.gif" alt="Into the Unknown preview with an animated purple rift" width="48%">
@@ -24,7 +24,7 @@ The client needs **YetAnotherConfigLib v3**. Fabric also requires **Fabric API**
 
 ## Develop locally
 
-Use the included Gradle wrapper with **JDK 25** available for Gradle. Minecraft 1.21.1 uses **Java 21**, and Minecraft 1.20.1 uses **Java 17**. On Windows, use `gradlew.bat` in place of `./gradlew`.
+Use the included Gradle wrapper with **JDK 25** available for Gradle. Minecraft 1.20.1 uses **Java 17**, 1.21.x uses **Java 21**, and 26.x uses **Java 25**. On Windows, use `gradlew.bat` in place of `./gradlew`.
 
 ```sh
 ./gradlew :1.21.1-neoforge:runClient
@@ -46,7 +46,7 @@ The build places the JAR for each loader in `versions/<target>/build/libs/`. To 
 
 ## Report a problem
 
-Include your Minecraft, NeoForge, and mod versions, the scene that was playing, and the steps to reproduce it. If you use shaders or a custom avatar, include their names and attach the relevant part of `latest.log` if available. [Open an issue](https://github.com/spectronomy/cinematic-beginnings/issues)
+Include your Minecraft, mod loader, and mod versions, the scene that was playing, and the steps to reproduce it. If you use shaders or a custom avatar, include their names and attach the relevant part of `latest.log` if available. [Open an issue](https://github.com/spectronomy/cinematic-beginnings/issues)
 
 ## License
 

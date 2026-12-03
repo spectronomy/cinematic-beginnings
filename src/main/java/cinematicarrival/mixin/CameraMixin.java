@@ -5,7 +5,6 @@ import cinematicarrival.client.scene.Film;
 import cinematicarrival.client.scene.Shot;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,11 +24,28 @@ abstract class CameraMixin {
     //? if !neoforge && >=1.21 {
     /*@Shadow @org.spongepowered.asm.mixin.Final private org.joml.Quaternionf rotation;
     @Shadow @org.spongepowered.asm.mixin.Final private org.joml.Vector3f forwards, up, left;
+    //? if >=26.2 {
+    /^@Shadow @org.spongepowered.asm.mixin.Final private static org.joml.Vector3fc FORWARDS, UP, LEFT;
+    ^///?} else
     @Shadow @org.spongepowered.asm.mixin.Final private static org.joml.Vector3f FORWARDS, UP, LEFT;
     *///?}
 
+    //? if >=26.1 {
+    /*// the field of view is the camera's own now (GameRendererMixin on older versions)
+    @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+    private void cinematic_beginning$fov(float partialTick, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> cir) {
+        cir.setReturnValue((float) cinematicarrival.client.ClientEvents.fov(cir.getReturnValue(), partialTick, true));
+    }
+
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void cinematic_beginning$film(float partialTick, CallbackInfo ci) {
+    *///?} elif >=1.21.11 {
+    /*@Inject(method = "setup", at = @At("TAIL"))
+    private void cinematic_beginning$film(net.minecraft.world.level.Level level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
+    *///?} else {
     @Inject(method = "setup", at = @At("TAIL"))
-    private void cinematic_beginning$film(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
+    private void cinematic_beginning$film(net.minecraft.world.level.BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
+    //?}
         Film f = FilmManager.film;
         if (f == null) {
             if (FilmManager.spinning()) { // behind the black screen

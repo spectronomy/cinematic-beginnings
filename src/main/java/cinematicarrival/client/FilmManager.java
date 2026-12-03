@@ -87,8 +87,23 @@ public final class FilmManager {
     private static Boolean guiHidden;
 
     private static void restoreGui() {
-        if (guiHidden != null) Minecraft.getInstance().options.hideGui = guiHidden;
+        if (guiHidden != null) hideHud(guiHidden);
         guiHidden = null;
+    }
+
+    /** The HUD hidden (F1): an option up to 26.1, the HUD's own state from 26.2. */
+    private static boolean hudHidden() {
+        //? if >=26.2 {
+        /*return Minecraft.getInstance().gui.hud.isHidden();
+        *///?} else
+        return Minecraft.getInstance().options.hideGui;
+    }
+
+    private static void hideHud(boolean hidden) {
+        //? if >=26.2 {
+        /*if (hudHidden() != hidden) Minecraft.getInstance().gui.hud.toggle();
+        *///?} else
+        Minecraft.getInstance().options.hideGui = hidden;
     }
 
     public static boolean active() { return film != null || pending; }
@@ -113,7 +128,7 @@ public final class FilmManager {
         if (film == null) return;
         // moved away by the server (a teleport, another dimension): the film's place is gone
         if (film.env.level != mc.level || p.position().distanceToSqr(film.env.anchor) > 64) { stop(true); return; }
-        mc.options.hideGui = true; // F1 cannot bring the HUD back mid-film
+        hideHud(true); // F1 cannot bring the HUD back mid-film
         if (skipAt != 0) {
             if (Util.getMillis() - skipAt > 350) stop(true);
             return;
@@ -142,8 +157,13 @@ public final class FilmManager {
      * True once every chunk in reach has arrived and is built.
      */
     private static boolean terrainBuilt(Minecraft mc, BlockPos at) {
+        //? if >=26.2 {
+        /*// 26.2 builds sections only from the frame's own list: the camera turn sees every side built (as for Sodium)
+        Object area = null, builder = null;
+        *///?} else {
         ViewArea area = ((cinematicarrival.mixin.LevelRendererAccess) mc.levelRenderer).cinematic_beginning$viewArea();
         SectionRenderDispatcher builder = mc.levelRenderer.getSectionRenderDispatcher();
+        //?}
         ClientLevel level = mc.level;
         int reach = mc.options.getEffectiveRenderDistance(), cx = SectionPos.blockToSectionCoord(at.getX()), cz = SectionPos.blockToSectionCoord(at.getZ());
         if (area == null || builder == null || OTHER_TERRAIN) {
@@ -158,13 +178,19 @@ public final class FilmManager {
             else if (++quietTicks >= 2) sidesBuilt |= 1 << side;
             return sidesBuilt == 0xFF;
         }
+        //? if <26.2 {
         int lowest = SectionPos.blockToSectionCoord(at.getY() - 48); // deeper than this the camera never sees
         RenderRegionCache cache = new RenderRegionCache();
         boolean built = true;
         int queued = 0;
         for (SectionRenderDispatcher.RenderSection s : area.sections) {
+            //? if >=1.21.11 {
+            /*if (s.getSectionMesh() != net.minecraft.client.renderer.chunk.CompiledSectionMesh.UNCOMPILED) continue;
+            SectionPos sp = SectionPos.of(s.getSectionNode());
+            *///?} else {
             if (s.compiled.get() != SectionRenderDispatcher.CompiledSection.UNCOMPILED) continue;
             SectionPos sp = SectionPos.of(s.getOrigin());
+            //?}
             int dx = sp.x() - cx, dz = sp.z() - cz;
             if (sp.y() < lowest || dx * dx + dz * dz >= reach * reach) continue; // the server sends this whole circle
             LevelChunk chunk = level.getChunkSource().getChunk(sp.x(), sp.z(), false);
@@ -172,13 +198,22 @@ public final class FilmManager {
             if (chunk.getSection(chunk.getSectionIndexFromSectionY(sp.y())).hasOnlyAir()) continue; // only air, nothing to pop in
             built = false;
             // like vanilla: once its light is in; a few hundred a tick, so nothing waits on one huge batch
+            //? if >=1.21.11 {
+            /*if (s.isDirty() && queued < 400 && s.hasAllNeighbors()) { // like vanilla: once its neighbours are in
+                //? if <26.3
+                s.setFadeDuration(0); // built unseen: no fading in when the film shows it
+                s.rebuildSectionAsync(cache);
+            *///?} else {
             if (s.isDirty() && queued < 400 && level.getLightEngine().lightOnInSection(sp)) {
                 s.rebuildSectionAsync(builder, cache);
+            //?}
                 s.setNotDirty();
                 queued++;
             }
         }
         return built;
+        //?} else
+        /*throw new AssertionError(); // not reached: with no section grid the camera turn above answers*/
     }
 
     private static void start(Minecraft mc, LocalPlayer p) {
@@ -191,6 +226,9 @@ public final class FilmManager {
             f = null;
         }
         if (f == null) {
+            //? if >=26.1 {
+            /*if (pendingPreview) p.sendOverlayMessage(Component.translatable("cinematic_beginning.preview.unfit"));
+            *///?} else
             if (pendingPreview) p.displayClientMessage(Component.translatable("cinematic_beginning.preview.unfit"), true);
             fadeFromBlackUntil = Util.getMillis() + 700;
             release();
@@ -200,8 +238,8 @@ public final class FilmManager {
         mc.getToasts().clear(); // a toast still showing would sit over the film; new ones are refused meanwhile (ClientEvents)
         Config.LAST.set(f.id);
         cinematicarrival.api.FilmEvent.post(new cinematicarrival.api.FilmEvent.Start(f.id));
-        if (guiHidden == null) guiHidden = mc.options.hideGui; // the film hides all HUD, also what other mods draw (minimaps...)
-        mc.options.hideGui = true;
+        if (guiHidden == null) guiHidden = hudHidden(); // the film hides all HUD, also what other mods draw (minimaps...)
+        hideHud(true);
         if (pendingPreview) tellServer(true);
         // the view at the end of the film is the player's own view: face that way now, it is invisible meanwhile
         p.setYRot(f.finalYaw); p.yRotO = f.finalYaw;

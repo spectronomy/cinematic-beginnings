@@ -13,10 +13,12 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+//? if >=1.21.11 {
+/*import net.minecraft.client.model.object.book.BookModel;
+*///?} else
 import net.minecraft.client.model.BookModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -32,7 +34,6 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
 
 import java.util.Random;
 
@@ -59,8 +60,10 @@ public final class NewChapter implements Scene {
 
     @Override
     public void build(Film f) {
+        //? if <1.21.11 {
         for (BookSequence.Page page : BookSequence.Page.values())
             Minecraft.getInstance().getTextureManager().getTexture(pageTexture(page)).setFilter(false, false);
+        //?}
         // Decode and upload the five atlases before film time starts, so turns cannot hitch on texture IO.
         for (BookSequence.Frame frame : BookSequence.FRAMES) bookTexture(frame);
         Env env = f.env;
@@ -132,6 +135,11 @@ public final class NewChapter implements Scene {
         float open = OPEN_FLAT * Ease.IN_OUT.apply(Mth.clamp((t - OPEN) / OPEN_DUR, 0, 1));
         float flip1 = Ease.IN_OUT.apply(Mth.clamp((t - FLIP1) / TURN_DUR, 0, 1));
         float flip2 = Ease.IN_OUT.apply(Mth.clamp((t - FLIP2) / TURN_DUR, 0, 1));
+        //? if >=26.1 {
+        /*bookModel.setupAnim(BookModel.State.forAnimation(0, flip1, flip2, open));
+        *///?} elif >=1.21.11 {
+        /*bookModel.setupAnim(new BookModel.State(0, flip1, flip2, open));
+        *///?} else
         bookModel.setupAnim(0, flip1, flip2, open);
         turnSheet(bookRoot.getChild("flip_page1"), flip1);
         turnSheet(bookRoot.getChild("flip_page2"), flip2);
@@ -158,27 +166,70 @@ public final class NewChapter implements Scene {
         float scale = s0 * (float) Math.pow(s1 / s0, zoom);
 
         g.fill(0, 0, w, h, 0xFF000000);
+        //? if >=1.21.11 {
+        /*// into a texture of its own (Gui3D), laid over the black: the GUI draws no 3D in place any more
+        Matrix4f m = new Matrix4f().translation(w / 2f, h / 2f, 0).scale(scale, -scale, 12).rotate(view).translate(-lookAt.x, -lookAt.y, -lookAt.z);
+        float flat = Mth.clamp((zoom - 0.78f) / 0.2f, 0, 1);
+        cinematicarrival.client.render.Gui3D.draw(g, 0, 0, w, h, (p3, all) -> {
+            Matrix4f screen = new Matrix4f(p3.last().pose()); // GUI pixels: what is drawn flat on the screen
+            p3.pushPose();
+            p3.translate(w / 2f, h / 2f, 0); // the same steps as m, so the normals are turned exactly as on 1.21.1
+            p3.scale(scale, -scale, 12);
+            p3.mulPose(view);
+            p3.translate(-lookAt.x, -lookAt.y, -lookAt.z);
+            room(all, p3.last().pose(), t);
+            all.endBatch();
+            Minecraft.getInstance().gameRenderer.getLighting().setupFor(Lighting.Entry.ITEMS_3D);
+            // full light, not the world's: the lightmap changes with the time of day, torch flicker, gamma and the version
+            var buffers = cinematicarrival.client.render.Verts.normalized(all);
+            lectern(p3.last(), buffers.getBuffer(net.minecraft.client.renderer.Sheets.cutoutBlockSheet()));
+            bookPose(p3, open);
+            cinematicarrival.client.render.Verts.model(bookModel, p3, buffers.getBuffer(RenderType.entityCutoutNoCull(bookTexture(BookSequence.at(flip1, flip2)))),
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
+            p3.popPose();
+            all.endBatch();
+            // the picture, flat-lit, laid exactly over the page as the view arrives: no jump when it takes over the screen
+            if (flat > 0) {
+                Vector3f[] c = new Vector3f[4];
+                float[][] corners = {{-1, -1}, {-1, 1}, {1, 1}, {1, -1}};
+                for (int i = 0; i < 4; i++)
+                    c[i] = m.transformPosition(new Vector3f(centre).add(new Vector3f(right).mul(corners[i][0] * picW / 2)).add(new Vector3f(up).mul(corners[i][1] * picH / 2)));
+                quad(all, screen, c, flat);
+            }
+            glyphs(all, screen, m, t, seed, 1 - zoom);
+        });
+        *///?} else {
         g.flush();
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX); // the dark fill must not hide the room
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX); // the dark fill must not hide the room
         var pose = g.pose();
         pose.pushPose();
         pose.translate(w / 2f, h / 2f, 0);
         // GUI projection has a finite depth range. Keep the room inside it at every zoom level.
+        //? if <1.21
+        /*Matrix3f normalBefore = new Matrix3f(pose.last().normal());*/
         pose.scale(scale, -scale, 12);
+        //? if <1.21
+        /*pose.last().normal().set(normalBefore).scale(1 / scale, -1 / scale, 1 / 12f); // 1.20 garbles it: a negative scale product*/
         pose.mulPose(view);
         pose.translate(-lookAt.x, -lookAt.y, -lookAt.z);
         Matrix4f m = new Matrix4f(pose.last().pose());
 
         room(m, t);
+        //? if >=1.21 {
         Lighting.setupFor3DItems();
+        //?} else {
+        /*// 1.21's GUI light: 1.20 misses its vertical flip, and the lectern and book would be lit from below
+        RenderSystem.setupLevelDiffuseLighting(new Vector3f(0.2f, 1, -0.7f).normalize(), new Vector3f(-0.2f, 1, 0.7f).normalize(),
+                new Matrix4f().scaling(1, -1, 1).rotateYXZ(1.0821041f, 3.2375858f, 0).rotateYXZ(-0.3926991f, 2.3561945f, 0));
+        *///?}
+        // full light, not the world's: the lightmap changes with the time of day, torch flicker, gamma and the version
         var buffers = cinematicarrival.client.render.Verts.normalized(g.bufferSource()); // lit like 1.21 on 1.20 too
-        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.FACING, Direction.SOUTH),
-                pose, buffers, LightTexture.pack(13, 13), OverlayTexture.NO_OVERLAY);
+        lectern(pose.last(), buffers.getBuffer(net.minecraft.client.renderer.Sheets.cutoutBlockSheet()));
         pose.pushPose();
         bookPose(pose, open);
         ResourceLocation tex = bookTexture(BookSequence.at(flip1, flip2));
         // The GUI reflects Y and the book has almost zero-thickness covers and sheets: draw both sides.
-        cinematicarrival.client.render.Verts.model(bookModel, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(tex)), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, -1);
+        cinematicarrival.client.render.Verts.model(bookModel, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(tex)), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
         pose.popPose();
         g.flush();
         pose.popPose();
@@ -192,10 +243,60 @@ public final class NewChapter implements Scene {
                 c[i] = m.transformPosition(new Vector3f(centre).add(new Vector3f(right).mul(corners[i][0] * picW / 2)).add(new Vector3f(up).mul(corners[i][1] * picH / 2)));
             quad(c, flat);
         }
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         glyphs(g, m, t, seed, 1 - zoom);
+        //?}
         float fade = Mth.clamp((t - FADE_IN) / 1.4f, 0, 1);
         if (fade < 1) g.fill(0, 0, w, h, (int) ((1 - fade) * 255) << 24);
+    }
+
+    /**
+     * The vanilla lectern from its block model, quad by quad, lit by its face normals the way vanilla draws a block in
+     * the hand: drawn here rather than by the block renderer, which NeoForge and Forge each change in their own way.
+     */
+    private static void lectern(com.mojang.blaze3d.vertex.PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer vc) {
+        var state = Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.FACING, Direction.SOUTH);
+        var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+        var random = net.minecraft.util.RandomSource.create(42);
+        java.util.List<Direction> sides = new java.util.ArrayList<>(java.util.Arrays.asList(Direction.values()));
+        sides.add(null); // the quads that face no side in particular
+        //? if >=1.21.11 {
+        /*random.setSeed(42);
+        //? if >=26.1 {
+        /^var parts = new java.util.ArrayList<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart>();
+        model.collectParts(random, parts);
+        ^///?} else
+        var parts = model.collectParts(random);
+        for (var part : parts)
+            for (Direction side : sides)
+                for (var quad : part.getQuads(side)) {
+                    var d = quad.direction().getUnitVec3i();
+                    Vector3f n = pose.normal().transform(new Vector3f(d.getX(), d.getY(), d.getZ()));
+                    for (int i = 0; i < 4; i++) {
+                        var p = quad.position(i);
+                        long uv = quad.packedUV(i);
+                        cinematicarrival.client.render.Verts.entity(vc, pose.pose(), p.x(), p.y(), p.z(), 255, 255, 255, 255,
+                                net.minecraft.client.model.geom.builders.UVPair.unpackU(uv), net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
+                                OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, n.x, n.y, n.z);
+                    }
+                }
+        *///?} else {
+        for (Direction side : sides) {
+            random.setSeed(42);
+            for (var quad : model.getQuads(state, side, random)) {
+                var d = quad.getDirection().getNormal();
+                Vector3f n = pose.normal().transform(new Vector3f(d.getX(), d.getY(), d.getZ()));
+                int[] v = quad.getVertices();
+                int stride = v.length / 4;
+                for (int i = 0; i < 4; i++) {
+                    int o = i * stride;
+                    cinematicarrival.client.render.Verts.entity(vc, pose.pose(), Float.intBitsToFloat(v[o]), Float.intBitsToFloat(v[o + 1]), Float.intBitsToFloat(v[o + 2]),
+                            255, 255, 255, 255, Float.intBitsToFloat(v[o + 4]), Float.intBitsToFloat(v[o + 5]),
+                            OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, n.x, n.y, n.z);
+                }
+            }
+        }
+        //?}
     }
 
     private static ResourceLocation bookTexture(BookSequence.Frame frame) {
@@ -236,49 +337,88 @@ public final class NewChapter implements Scene {
     }
 
     /** Floor of planks and walls of bookshelves, lit by a warm pool of light around the lectern. */
+    //? if >=1.21.11 {
+    /*private static void room(net.minecraft.client.renderer.MultiBufferSource buffers, Matrix4f m, float t) {
+        float flicker = 0.94f + Mth.sin(t * 7.3f) * 0.02f + Mth.sin(t * 2.9f) * 0.03f;
+        for (int pass = 0; pass < 2; pass++) {
+            // unlit and tinted by hand: the text layer (full light) is the plain textured one that keeps depth
+            VertexConsumer b = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.text(pass == 0 ? PLANKS : SHELF));
+    *///?} else {
     private static void room(Matrix4f m, float t) {
         RenderSystem.enableDepthTest();
         RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexColorShader);
         float flicker = 0.94f + Mth.sin(t * 7.3f) * 0.02f + Mth.sin(t * 2.9f) * 0.03f;
         for (int pass = 0; pass < 2; pass++) {
             RenderSystem.setShaderTexture(0, pass == 0 ? PLANKS : SHELF);
             BufferBuilder b = cinematicarrival.client.render.Verts.begin();
+    //?}
             if (pass == 0) {
                 for (int x = -4; x < 5; x++) for (int z = -2; z < 5; z++) tile(b, m, flicker, x, 0, z, x + 1, 0, z, x + 1, 0, z + 1, x, 0, z + 1);
             } else {
                 for (int x = -4; x < 5; x++) for (int y = 0; y < 4; y++) tile(b, m, flicker, x, y + 1, -2, x + 1, y + 1, -2, x + 1, y, -2, x, y, -2);
                 for (int z = -2; z < 5; z++) for (int y = 0; y < 4; y++) tile(b, m, flicker, -4, y + 1, z + 1, -4, y + 1, z, -4, y, z, -4, y, z + 1);
             }
+            //? if <1.21.11
             cinematicarrival.client.render.Verts.draw(b);
         }
+        //? if <1.21.11
         RenderSystem.enableCull();
     }
 
     /** One block face with the warm light falling off with distance from the lectern. */
-    private static void tile(BufferBuilder b, Matrix4f m, float flicker, float... p) {
+    private static void tile(VertexConsumer b, Matrix4f m, float flicker, float... p) {
+        float[][] corners = new float[4][];
         float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
         for (int i = 0; i < 4; i++) {
             float x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
             float d = (float) Math.sqrt((x - 0.5f) * (x - 0.5f) + (y - 1.2f) * (y - 1.2f) * 1.4f + (z - 0.5f) * (z - 0.5f));
             float light = (0.06f + 0.78f * (float) Math.exp(-d * d / 6.5f)) * flicker;
-            cinematicarrival.client.render.Verts.texColor(b, m, x, y, z, uv[i][0], uv[i][1], Math.min(1, light * 1.08f), light * 0.86f, light * 0.64f, 1);
+            corners[i] = new float[]{x, y, z, uv[i][0], uv[i][1], Math.min(1, light * 1.08f), light * 0.86f, light * 0.64f, 1};
+        }
+        face(b, m, corners);
+    }
+
+    /**
+     * A textured, tinted quad: corners of {x, y, z, u, v, r, g, b, a}, through m (null: already on screen). On 1.21.11
+     * both faces, as its layers cull and the reflected GUI frame turns faces round.
+     */
+    private static void face(VertexConsumer vc, Matrix4f m, float[]... c) {
+        //? if >=1.21.11 {
+        /*int[] order = {0, 1, 2, 3, 3, 2, 1, 0};
+        *///?} else
+        int[] order = {0, 1, 2, 3};
+        for (int i : order) {
+            float[] v = c[i];
+            //? if >=1.21.11 {
+            /*(m == null ? vc.addVertex(v[0], v[1], v[2]) : vc.addVertex(m, v[0], v[1], v[2])).setColor(v[5], v[6], v[7], v[8]).setUv(v[3], v[4]).setLight(LightTexture.FULL_BRIGHT);
+            *///?} else
+            cinematicarrival.client.render.Verts.texColor(vc, m, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
         }
     }
 
     /** Letters of the enchanting script drifting from the shelves to the book: the enchanting table's own particles. */
+    //? if >=1.21.11 {
+    /*private static void glyphs(net.minecraft.client.renderer.MultiBufferSource buffers, Matrix4f screen, Matrix4f m, float t, long seed, float alpha) {
+    *///?} else
     private static void glyphs(GuiGraphics g, Matrix4f m, float t, long seed, float alpha) {
         if (alpha <= 0.01f || t > ZOOM + 1.5f) return;
-        Random r = new Random(seed);
         // the particle atlas belongs to the particle engine, not the model manager: ask the texture manager for it
         if (!(Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_PARTICLES)
                 instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas)) return;
+        //? if >=1.21.11 {
+        /*// over everything, as the GUI drew them
+        VertexConsumer b = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.textSeeThrough(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_PARTICLES));
+        *///?} else {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_PARTICLES);
         BufferBuilder b = cinematicarrival.client.render.Verts.begin();
+        Matrix4f screen = null;
+        //?}
+        Random r = new Random(seed);
         for (int i = 0; i < 36; i++) {
             float t0 = 0.8f + r.nextFloat() * (ZOOM - 0.6f), dur = 2.2f + r.nextFloat() * 1.4f;
             double ang = r.nextDouble() * Math.PI * 2, rad = 0.9 + r.nextDouble() * 1.1;
@@ -293,37 +433,57 @@ public final class NewChapter implements Scene {
             float a = Math.min(1, Math.min(k / 0.2f, (1 - k) / 0.25f)) * alpha;
             var sprite = atlas.getSprite(ResourceLocation.fromNamespaceAndPath("minecraft", "sga_" + ch));
             float half = 6.5f;
-            cinematicarrival.client.render.Verts.texColor(b, null, s.x - half, s.y + half, 0, sprite.getU0(), sprite.getV1(), 1, 1, 1, a);
-            cinematicarrival.client.render.Verts.texColor(b, null, s.x + half, s.y + half, 0, sprite.getU1(), sprite.getV1(), 1, 1, 1, a);
-            cinematicarrival.client.render.Verts.texColor(b, null, s.x + half, s.y - half, 0, sprite.getU1(), sprite.getV0(), 1, 1, 1, a);
-            cinematicarrival.client.render.Verts.texColor(b, null, s.x - half, s.y - half, 0, sprite.getU0(), sprite.getV0(), 1, 1, 1, a);
+            face(b, screen, new float[]{s.x - half, s.y + half, 0, sprite.getU0(), sprite.getV1(), 1, 1, 1, a},
+                    new float[]{s.x + half, s.y + half, 0, sprite.getU1(), sprite.getV1(), 1, 1, 1, a},
+                    new float[]{s.x + half, s.y - half, 0, sprite.getU1(), sprite.getV0(), 1, 1, 1, a},
+                    new float[]{s.x - half, s.y - half, 0, sprite.getU0(), sprite.getV0(), 1, 1, 1, a});
         }
+        //? if <1.21.11 {
         cinematicarrival.client.render.Verts.draw(b);
         RenderSystem.enableDepthTest();
+        //?}
     }
 
     /** The picture laid flat over four screen corners, unlit, so it matches the full-screen picture that follows. */
+    //? if >=1.21.11 {
+    /*private static void quad(net.minecraft.client.renderer.MultiBufferSource buffers, Matrix4f screen, Vector3f[] c, float alpha) {
+        VertexConsumer b = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.textSeeThrough(WORLD));
+    *///?} else {
     private static void quad(Vector3f[] c, float alpha) {
         RenderSystem.disableDepthTest();
         RenderSystem.disableCull(); // GUI Y points down: screen quads have the opposite winding to world faces
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, WORLD);
         BufferBuilder b = cinematicarrival.client.render.Verts.begin();
+        Matrix4f screen = null;
+    //?}
         float[][] uv = {{PIC_U0 / 40, PIC_V1 / 64}, {PIC_U0 / 40, PIC_V0 / 64}, {PIC_U1 / 40, PIC_V0 / 64}, {PIC_U1 / 40, PIC_V1 / 64}};
-        for (int i = 0; i < 4; i++) cinematicarrival.client.render.Verts.texColor(b, null, c[i].x, c[i].y, 0, uv[i][0], uv[i][1], 1, 1, 1, alpha);
+        float[][] corners = new float[4][];
+        for (int i = 0; i < 4; i++) corners[i] = new float[]{c[i].x, c[i].y, 0, uv[i][0], uv[i][1], 1, 1, 1, alpha};
+        face(b, screen, corners);
+        //? if <1.21.11 {
         cinematicarrival.client.render.Verts.draw(b);
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
+        //?}
     }
 
     /** The picture over the whole screen (cropped to fill it), fading out onto the real world. */
     private static void flatPicture(GuiGraphics g, int w, int h, float alpha) {
-        g.flush();
         float pw = PIC_U1 - PIC_U0, ph = PIC_V1 - PIC_V0, k = Math.max(w / pw, h / ph) * 1.06f;
         float x0 = (w - pw * k) / 2, y0 = (h - ph * k) / 2;
+        //? if >=1.21.11 {
+        /*g.pose().pushMatrix();
+        g.pose().translate(x0, y0);
+        g.pose().scale(k, k);
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, WORLD, 0, 0, PIC_U0, PIC_V0, (int) pw, (int) ph, 40, 64, net.minecraft.util.ARGB.white(alpha));
+        g.pose().popMatrix();
+        *///?} else {
+        g.flush();
         quad(new Vector3f[]{new Vector3f(x0, y0 + ph * k, 0), new Vector3f(x0, y0, 0), new Vector3f(x0 + pw * k, y0, 0), new Vector3f(x0 + pw * k, y0 + ph * k, 0)}, alpha);
+        //?}
     }
 
     /** "Chapter One" and the world's name, like the title card of an episode. */
@@ -342,8 +502,8 @@ public final class NewChapter implements Scene {
         String ownTitle = cinematicarrival.client.Config.chapterTitle();
         Component chapter = ownTitle.isEmpty() ? Component.translatable("cinematic_beginning.chapter.title") : Component.literal(ownTitle);
         float y = h * 0.24f + (1 - enter) * 5;
-        g.pose().pushPose();
-        g.pose().translate(w * 0.08f, y, 0);
+        push(g);
+        move(g, w * 0.08f, y);
         // Spaced small capitals, a restrained book ornament, then a name that fits any GUI scale.
         // the game's language for the capitals (Turkish i), whole code points for the letters
         String label = net.minecraft.ChatFormatting.stripFormatting(chapter.getString()).toUpperCase(java.util.Locale.forLanguageTag(mc.options.languageCode.replace('_', '-')));
@@ -351,15 +511,15 @@ public final class NewChapter implements Scene {
         int tracking = 2, width = 0;
         for (int c : letters) width += font.width(Character.toString(c)) + tracking;
         float fit = Math.min(1, w * 0.84f / Math.max(1, width)); // a long heading (a server's, the player's) stays on screen
-        g.pose().pushPose();
-        g.pose().scale(fit, fit, 1);
+        push(g);
+        scale(g, fit);
         int x = 0;
         for (int c : letters) {
             String ch = Character.toString(c);
             g.drawString(font, ch, x, 0, 0xFFFFFF | alpha, true);
             x += font.width(ch) + tracking;
         }
-        g.pose().popPose();
+        pop(g);
         int line = Math.round(Math.min(45, w * 0.08f) * enter);
         int ornament = cinematicarrival.client.Config.dividerColor() | ((int) (a * 190) << 24);
         g.fill(0, 17, line, 18, ornament);
@@ -368,10 +528,39 @@ public final class NewChapter implements Scene {
         g.fill(line + 4, 16, line + 8, 19, ornament);
         if (!name.isBlank()) {
             float size = Math.min(1.8f, w * 0.42f / Math.max(1, font.width(name)));
-            g.pose().translate(0, 28, 0);
-            g.pose().scale(size, size, 1);
+            move(g, 0, 28);
+            scale(g, size);
             g.drawString(font, name, 0, 0, 0xFFFFFF | alpha, true);
         }
+        pop(g);
+    }
+
+    // the GUI's pose: a 3D stack up to 1.21.1, a 2D one after
+    private static void push(GuiGraphics g) {
+        //? if >=1.21.11 {
+        /*g.pose().pushMatrix();
+        *///?} else
+        g.pose().pushPose();
+    }
+
+    private static void pop(GuiGraphics g) {
+        //? if >=1.21.11 {
+        /*g.pose().popMatrix();
+        *///?} else
         g.pose().popPose();
+    }
+
+    private static void move(GuiGraphics g, float x, float y) {
+        //? if >=1.21.11 {
+        /*g.pose().translate(x, y);
+        *///?} else
+        g.pose().translate(x, y, 0);
+    }
+
+    private static void scale(GuiGraphics g, float k) {
+        //? if >=1.21.11 {
+        /*g.pose().scale(k, k);
+        *///?} else
+        g.pose().scale(k, k, 1);
     }
 }

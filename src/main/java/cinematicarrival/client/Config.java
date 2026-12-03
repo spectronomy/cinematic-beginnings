@@ -27,9 +27,11 @@ public final class Config {
     public static final ModConfigSpec.ConfigValue<String> FIXED_SCENE = B.define("fixedScene", "newchapter");
     public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED = cinematicarrival.ServerConfig.strings(B.comment("Scenes that are never picked"), "disabledScenes");
     public static final ModConfigSpec.EnumValue<PortalColor> PORTAL_COLOR = B.comment("Colour of the rift in Into the Unknown").defineEnum("portalColor", PortalColor.PURPLE);
-    public static final ModConfigSpec.BooleanValue LETTERBOX = B.define("letterbox", true);
+    public static final ModConfigSpec.BooleanValue LETTERBOX = B.define("letterbox", false);
     public static final ModConfigSpec.BooleanValue DIALOGUE = B.comment("Character and narrator lines").define("dialogue", true);
     public static final ModConfigSpec.BooleanValue SUBTITLES = B.comment("Show lines as text").define("subtitles", true);
+    public static final ModConfigSpec.BooleanValue SUBTITLE_BACKGROUND = B.comment("A faint grey backdrop behind the lines, so they read without the cinema bars")
+            .define("subtitleBackground", true);
     public static final ModConfigSpec.BooleanValue SKIP_HINT = B.define("skipHint", true);
     public static final ModConfigSpec.BooleanValue CALM = B.comment("Calm camera: no handheld shake, and soft fades through black instead of camera flights between shots")
             .define("calmCamera", false);
@@ -39,7 +41,9 @@ public final class Config {
     public static final ModConfigSpec.ConfigValue<String> CHAPTER_NAME = B.comment("The name under the heading (empty: the world's or server's name)").define("chapterName", "");
     public static final ModConfigSpec.ConfigValue<String> DIVIDER_COLOR = B.comment("Colour of the ornament under the chapter heading, #RRGGBB")
             .define("dividerColor", "#C5AE7C", o -> o instanceof String s && s.matches("#[0-9a-fA-F]{6}"));
-    public static final ModConfigSpec.BooleanValue BLINKING = B.comment("The character blinks (uses the skin's own face pixels)").define("blinking", true);
+    public static final ModConfigSpec.BooleanValue BLINKING = B.comment("The character blinks, over the eyes marked on the skin (eyeAreas)").define("blinking", false);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EYES = cinematicarrival.ServerConfig.strings(
+            B.comment("The eyes marked on each skin in the settings: <skin texture>=<64-bit mask of the 8x8 face, hex>"), "eyeAreas");
     public static final ModConfigSpec.DoubleValue MUSIC_VOLUME = B.defineInRange("musicVolume", 0.8, 0, 1);
     public static final ModConfigSpec.DoubleValue EFFECTS_VOLUME = B.defineInRange("effectsVolume", 1.0, 0, 1);
     public static final ModConfigSpec.ConfigValue<String> LAST = B.comment("Last scene played, so the next one differs").define("lastScene", "");
@@ -72,6 +76,26 @@ public final class Config {
     private static String firstSet(String own, String server) { return !own.isBlank() ? own.strip() : server.strip(); }
 
     public static boolean disabled(String id) { return DISABLED.get().contains(id); }
+
+    /** The face pixels marked as eyes on this skin (bit y * 8 + x of the 8x8 face), 0 for none. */
+    public static long eyeMask(net.minecraft.resources.ResourceLocation skin) { return eyeMask(EYES.get(), skin); }
+
+    static long eyeMask(List<? extends String> all, net.minecraft.resources.ResourceLocation skin) {
+        String key = skin + "=";
+        for (String e : all)
+            if (e.startsWith(key)) {
+                try { return Long.parseUnsignedLong(e.substring(key.length()), 16); } catch (NumberFormatException ex) { return 0; }
+            }
+        return 0;
+    }
+
+    /** The list with this skin's eyes replaced (0: forgotten). */
+    static List<String> withEyeMask(List<? extends String> all, net.minecraft.resources.ResourceLocation skin, long mask) {
+        var list = new java.util.ArrayList<String>();
+        for (String e : all) if (!e.startsWith(skin + "=")) list.add(e);
+        if (mask != 0) list.add(skin + "=" + Long.toHexString(mask));
+        return list;
+    }
 
     public static void setDisabled(String id, boolean off) {
         var list = new java.util.ArrayList<String>(DISABLED.get());

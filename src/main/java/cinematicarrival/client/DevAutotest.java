@@ -33,6 +33,7 @@ final class DevAutotest {
             new Case("newchapter", null), new Case("intotheunknown", null), new Case("intotheunknown", PLAINS),
             new Case("riftwater", PLAINS), // a ring of water round the spot: it must not show through the rift
             new Case("riftstep", PLAINS), // a lawn that drops a block on one side: the rift must take the level side
+            new Case("riftfar", PLAINS), // a step round the spot: no level way out near it, the rift must stand farther out
             new Case("terrainwalk", null),
             new Case("eyes", null)); // the face up close while the head turns: avatar eyes must follow, blinking must close the eyes
 
@@ -52,9 +53,21 @@ final class DevAutotest {
             cases = SPEC.equals("all") ? ALL : ALL.stream().filter(c -> SPEC.contains(c.scene)).toList();
             // silent: the author works on other things while tests run (also for fresh game folders, e.g. a pack test)
             mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0);
+            mc.options.pauseOnLostFocus = false; // and it goes on when they click into another window
             mc.options.save();
         }
         if (SPEC.contains("calm") && !Config.CALM.get()) Config.CALM.set(true); // -Pscenes=...,calm: the calm camera
+        // blinking needs eyes marked in the settings: the test marks the rows where the skin has whites, as a player would
+        if (!eyesMarked && mc.player != null) {
+            eyesMarked = true;
+            var skin = EyePicker.skin();
+            var found = cinematicarrival.client.render.SkinEyes.auto(skin);
+            long mask = 0;
+            if (found != null) for (int x = 0; x < 8; x++) for (int y = found.top(); y <= found.bottom(); y++) mask |= 1L << (y * 8 + x);
+            Config.EYES.set(Config.withEyeMask(Config.EYES.get(), skin, mask));
+            Config.BLINKING.set(true);
+            LOG.info("[autotest] eyes marked on {}: {}", skin, Long.toHexString(mask));
+        }
         // safety net: never sit on the death screen waiting for someone to press Respawn
         if (mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen && mc.player != null) {
             LOG.warn("[autotest] the player died, respawning");
@@ -65,10 +78,16 @@ final class DevAutotest {
         if (phase == 0 && mc.screen != null && mc.screen.getClass() != lastScreen) {
             lastScreen = mc.screen.getClass();
             LOG.info("[autotest] waiting for the title screen, on {}", lastScreen.getName());
+            // NeoForge stops on other mods' loading warnings (an error would have stopped the game): go on past them
+            if (lastScreen.getSimpleName().equals("LoadingErrorScreen")) mc.setScreen(new TitleScreen());
         }
         if (phase == 0 && mc.screen instanceof TitleScreen && mc.getOverlay() == null) { // resources loaded
             phase = 1;
             eyesSelfTest();
+            //? if >=1.21.11 {
+            /*var title = mc.screen;
+            CreateWorldScreen.openFresh(mc, () -> mc.setScreen(title));
+            *///?} else
             CreateWorldScreen.openFresh(mc, mc.screen);
         } else if (phase == 1 && mc.screen instanceof CreateWorldScreen c) {
             phase = 2;
@@ -104,7 +123,13 @@ final class DevAutotest {
             var id = mc.player.getUUID();
             server.execute(() -> {
                 var p = server.getPlayerList().getPlayer(id);
-                var level = p.serverLevel();
+                //? if >=1.21.11 {
+            /*var level = p.level();
+            *///?} else
+            var level = p.serverLevel();
+                //? if >=26.1 {
+                /*level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "time set " + (1500 + index * 700L));
+                *///?} else
                 level.setDayTime(1500 + index * 700L);
                 BlockPos at = p.blockPosition();
                 if (c.biome != null) {
@@ -149,6 +174,17 @@ final class DevAutotest {
                 if (c.scene.equals("eyes")) // room for a camera in front of the face (only this disposable test world)
                     for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = 0; dy <= 3; dy++)
                         level.setBlock(new BlockPos(at.getX() + dx, y + dy, at.getZ() + dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                if (c.scene.equals("riftfar")) { // a lawn with a 3x3 step a block high in the middle, where play begins
+                    for (int dx = -9; dx <= 9; dx++) for (int dz = -9; dz <= 9; dz++) {
+                        BlockPos top = new BlockPos(at.getX() + dx, y - 1, at.getZ() + dz);
+                        boolean step = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
+                        level.setBlock(top.below(), net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState(), 3);
+                        level.setBlock(top, (step ? net.minecraft.world.level.block.Blocks.DIRT : net.minecraft.world.level.block.Blocks.GRASS_BLOCK).defaultBlockState(), 3);
+                        level.setBlock(top.above(), (step ? net.minecraft.world.level.block.Blocks.GRASS_BLOCK : net.minecraft.world.level.block.Blocks.AIR).defaultBlockState(), 3);
+                        for (int dy = 2; dy <= 5; dy++) level.setBlock(top.above(dy), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    y++;
+                }
                 if (c.scene.equals("riftwater")) // a flat lawn for the rift, ringed by water 5.5 to 10 blocks out: water behind the rift whichever way it stands
                     for (int dx = -10; dx <= 10; dx++) for (int dz = -10; dz <= 10; dz++) {
                         double r = Math.sqrt(dx * dx + dz * dz);
@@ -158,6 +194,9 @@ final class DevAutotest {
                         level.setBlock(top, (r < 5.5 ? net.minecraft.world.level.block.Blocks.GRASS_BLOCK : net.minecraft.world.level.block.Blocks.WATER).defaultBlockState(), 3);
                         for (int dy = 1; dy <= 4; dy++) level.setBlock(top.above(dy), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
                     }
+                //? if >=1.21.11 {
+                /*p.teleportTo(level, at.getX() + 0.5, y, at.getZ() + 0.5, java.util.Set.of(), p.getYRot(), 0, true);
+                *///?} else
                 p.teleportTo(level, at.getX() + 0.5, y, at.getZ() + 0.5, p.getYRot(), 0);
                 LOG.info("[autotest] case {} {} at {}", c.scene, c.biome == null ? "-" : c.biome.location(), at);
             });
@@ -242,6 +281,14 @@ final class DevAutotest {
             var e = cinematicarrival.client.render.SkinEyes.analyse(img, 1);
             if (e == null || e.top() != 4 || e.bottom() != 4 || e.onHat() || e.srcV()[1] != 10 || e.srcV()[5] != 10)
                 throw new IllegalStateException("eyes self-test: " + e);
+            // marked by hand (the settings): each column closes over its own rows, lids copy skin above the brow
+            int[][] base = new int[8][8], hat = new int[8][8];
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) base[y][x] = cinematicarrival.client.render.Verts.abgr(img, 8 + x, 8 + y);
+            long mask = 1L << 33 | 1L << 34 | 1L << 37 | 1L << 45; // (1,4) (2,4) (5,4) (5,5)
+            var marked = cinematicarrival.client.render.SkinEyes.fromMask(new cinematicarrival.client.render.SkinEyes.Face(base, hat, 64), mask);
+            if (marked == null || marked.colTop()[0] != -1 || marked.colTop()[1] != 4 || marked.colBottom()[1] != 4 || marked.colTop()[5] != 4 || marked.colBottom()[5] != 5
+                    || marked.onHat() || marked.srcV()[1] != 10 || marked.srcV()[5] != 10 || cinematicarrival.client.render.SkinEyes.fromMask(new cinematicarrival.client.render.SkinEyes.Face(base, hat, 64), 0) != null)
+                throw new IllegalStateException("eyes self-test, marked: " + marked);
             img.setPixelRGBA(9, 12, iris); img.setPixelRGBA(14, 12, iris); // no whites left: no blinking
             var none = cinematicarrival.client.render.SkinEyes.analyse(img, 1);
             if (none != null && none.top() >= 0) throw new IllegalStateException("eyes self-test, no whites: " + none);
@@ -255,7 +302,7 @@ final class DevAutotest {
             for (int x = 12; x < 20; x++) img.setPixelRGBA(x, 16, brow);
             var frames = cinematicarrival.client.render.SkinEyes.etfBlink(img, 1);
             try {
-                if (frames == null || frames[1] != null || frames[0].getPixelRGBA(11, 11) != brow || frames[0].getPixelRGBA(11, 12) != skin)
+                if (frames == null || frames[1] != null || cinematicarrival.client.render.Verts.abgr(frames[0], 11, 11) != brow || cinematicarrival.client.render.Verts.abgr(frames[0], 11, 12) != skin)
                     throw new IllegalStateException("ETF blink self-test");
             } finally {
                 if (frames != null) for (var f : frames) if (f != null) f.close();
@@ -265,7 +312,7 @@ final class DevAutotest {
             var id = CinematicArrival.id("autotest/etf_skin");
             var copy = new com.mojang.blaze3d.platform.NativeImage(64, 64, true);
             copy.copyFrom(img);
-            textures.register(id, new net.minecraft.client.renderer.texture.DynamicTexture(copy));
+            textures.register(id, cinematicarrival.client.render.Verts.texture(copy));
             var own = cinematicarrival.client.render.SkinEyes.blink(id);
             if (own == null || own.half() != null || cinematicarrival.client.render.SkinEyes.of(id) != null)
                 throw new IllegalStateException("ETF blink from a loaded skin: " + own);
@@ -275,6 +322,7 @@ final class DevAutotest {
     }
 
     private static int colourStep;
+    private static boolean eyesMarked;
 
     /** -Pscenes=colours: the settings' live rift preview in every portal colour, colour_<name>.png. */
     private static void colourTour(Minecraft mc) {
@@ -287,7 +335,8 @@ final class DevAutotest {
         mc.setScreen(ConfigScreen.create(null));
         if (mc.screen instanceof dev.isxander.yacl3.gui.YACLScreen y) {
             y.tabNavigationBar.selectTab(1, false);
-            for (int i = 0; i < 8; i++) y.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_TAB, 0, 0); // focus the colour row: its preview shows
+            for (int i = 0; i < 8; i++) tab(y); // focus the colour row
+            hover(mc, 100, 164); // and rest the mouse on it: the description panel (with the preview) follows the mouse
         }
         colourStep++;
     }
@@ -300,16 +349,46 @@ final class DevAutotest {
         phaseAt = Util.getMillis();
         // tab index, how many times Tab is pressed, and which option row the mouse rests on (-1: none)
         int[][] plan = {{0, 2, -1}, {0, 3, -1}, {1, 1, -1}, {1, 4, -1}, {1, 5, -1}, {1, 6, -1}, {1, 7, -1}, {1, 8, -1},
-                {2, 0, 0}, {2, 0, 4}, {2, 0, 5}, {3, 0, 0}, {3, 0, 1}, {3, 0, 2}, {3, 0, 3}, {4, 0, 0}};
+                {2, 0, 0}, {2, 0, 4}, {2, 0, 5}, {2, 0, 6}, {3, 0, 0}, {3, 0, 1}, {3, 0, 2}, {3, 0, 3}, {4, 0, 0}};
         if (configStep > 0) shot(mc, "config_" + (configStep - 1)); // the previous step, drawn for a while by now
         if (configStep == 0) mc.setScreen(ConfigScreen.create(null));
         if (configStep >= plan.length) { mc.setScreen(null); configStep = -1; return; }
         if (mc.screen instanceof dev.isxander.yacl3.gui.YACLScreen y) {
             y.tabNavigationBar.selectTab(plan[configStep][0], false);
-            for (int i = 0; i < plan[configStep][1]; i++) y.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_TAB, 0, 0);
+            for (int i = 0; i < plan[configStep][1]; i++) tab(y);
             if (plan[configStep][2] >= 0) hover(mc, 100, 18 + plan[configStep][2] * 22);
+            if (plan[configStep][0] == 2 && plan[configStep][2] == 6) clickFace(y);
         }
         configStep++;
+    }
+
+    /**
+     * Clicks the eye picker's top left face pixel (hair) through the screen, as the mouse would: the next shot must
+     * show it framed as eye (the change stays pending, the screen is closed without saving).
+     */
+    private static void clickFace(dev.isxander.yacl3.gui.YACLScreen screen) {
+        var picker = find(screen);
+        if (picker == null) throw new IllegalStateException("no eye picker in the presentation tab");
+        double x = picker.getDimension().x() + 9, y = picker.getDimension().y() + 23; // the face starts at (+4, +18), 11 a pixel
+        //? if >=1.21.11 {
+        /*var press = new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0));
+        boolean took = screen.mouseClicked(press, false);
+        screen.mouseReleased(press);
+        *///?} else {
+        boolean took = screen.mouseClicked(x, y, 0);
+        screen.mouseReleased(x, y, 0);
+        //?}
+        LOG.info("[autotest] eye picker click at {}, {}: {}", (int) x, (int) y, took ? "taken" : "NOT TAKEN");
+    }
+
+    private static dev.isxander.yacl3.gui.AbstractWidget find(net.minecraft.client.gui.components.events.GuiEventListener l) {
+        if (l instanceof dev.isxander.yacl3.gui.AbstractWidget w && w.getClass().getEnclosingClass() == EyePicker.class) return w;
+        if (l instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c)
+            for (var child : c.children()) {
+                var found = find(child);
+                if (found != null) return found;
+            }
+        return null;
     }
 
     /**
@@ -359,7 +438,17 @@ final class DevAutotest {
     }
 
     private static void shot(Minecraft mc, String name) {
+        //? if >=1.21.11 {
+        /*Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), 1, msg -> {});
+        *///?} else
         Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), msg -> {});
+    }
+
+    private static void tab(net.minecraft.client.gui.screens.Screen s) {
+        //? if >=1.21.11 {
+        /*s.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB, 0, 0));
+        *///?} else
+        s.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_TAB, 0, 0);
     }
 
     private DevAutotest() {}

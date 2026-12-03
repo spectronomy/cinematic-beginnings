@@ -24,6 +24,10 @@ stonecutter {
         version("1.21.1-fabric", "1.21.1")
         version("1.20.1-forge", "1.20.1")
         version("1.20.1-fabric", "1.20.1")
+        version("1.21.11-fabric", "1.21.11")
+        version("26.1.2-fabric", "26.1.2")
+        version("26.2-fabric", "26.2")
+        version("26.3-fabric", "26.3")
         vcsVersion = "1.21.1-neoforge"
     }
 }

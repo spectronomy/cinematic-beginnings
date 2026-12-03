@@ -1,12 +1,9 @@
 package cinematicarrival.client.render;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import org.joml.Matrix4f;
@@ -38,13 +35,14 @@ public final class Verts {
         /*(m == null ? vc.vertex(x, y, z) : vc.vertex(m, x, y, z)).uv(u, v).color(r, g, b, a).endVertex();*/
     }
 
-    /** Quads of POSITION_TEX_COLOR, drawn by draw. */
+    //? if <1.21.11 {
+    /** Quads of POSITION_TEX_COLOR, drawn by draw (1.21.11 draws only through render types). */
     public static BufferBuilder begin() {
         //? if >=1.21 {
-        return Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        return com.mojang.blaze3d.vertex.Tesselator.getInstance().begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR);
         //?} else {
-        /*BufferBuilder b = Tesselator.getInstance().getBuilder();
-        b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        /*BufferBuilder b = com.mojang.blaze3d.vertex.Tesselator.getInstance().getBuilder();
+        b.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR);
         return b;
         *///?}
     }
@@ -53,9 +51,31 @@ public final class Verts {
     public static void draw(BufferBuilder b) {
         //? if >=1.21 {
         var mesh = b.build();
-        if (mesh != null) BufferUploader.drawWithShader(mesh);
+        if (mesh != null) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(mesh);
         //?} else
-        /*BufferUploader.drawWithShader(b.end());*/
+        /*com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(b.end());*/
+    }
+    //?}
+
+    /** A pixel of an image as ABGR (what 1.21.1 calls RGBA), on every version. */
+    public static int abgr(NativeImage img, int x, int y) {
+        //? if >=1.21.11 {
+        /*return net.minecraft.util.ARGB.toABGR(img.getPixel(x, y));
+        *///?} else
+        return img.getPixelRGBA(x, y);
+    }
+
+    /** A texture of the image (which it then owns), with sharp pixels however far it is enlarged. */
+    public static net.minecraft.client.renderer.texture.DynamicTexture texture(NativeImage img) {
+        //? if >=1.21.11 {
+        /*return new net.minecraft.client.renderer.texture.DynamicTexture(() -> "cinematic_beginning", img) {{
+            sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getRepeat(com.mojang.blaze3d.textures.FilterMode.NEAREST);
+        }};
+        *///?} else {
+        var t = new net.minecraft.client.renderer.texture.DynamicTexture(img);
+        t.setFilter(false, false);
+        return t;
+        //?}
     }
 
     public static void model(Model model, PoseStack ps, VertexConsumer vc, int light, int overlay, int argb) {
@@ -73,19 +93,36 @@ public final class Verts {
     }
 
     /**
-     * The buffers as 1.21 fills them after an uneven scale: unit normals. 1.20 leaves them scaled, and anything lit
-     * (the book, the lectern) then comes out too bright and flat.
+     * Buffers that always get unit normals, so a lit GUI 3D scene (the book on its lectern) after an uneven scale is lit
+     * the same on every loader and version: vanilla 1.21 normalizes them, NeoForge's block models and 1.20 do not
+     * (darker, or too bright and flat).
      */
     public static net.minecraft.client.renderer.MultiBufferSource normalized(net.minecraft.client.renderer.MultiBufferSource buffers) {
-        //? if >=1.21 {
-        return buffers;
-        //?} else
-        /*return type -> new Normalizing(buffers.getBuffer(type));*/
+        return type -> new Normalizing(buffers.getBuffer(type));
     }
 
-    //? if <1.21 {
-    /*private record Normalizing(VertexConsumer vc) implements VertexConsumer {
-        @Override public VertexConsumer vertex(double x, double y, double z) { vc.vertex(x, y, z); return this; }
+    private record Normalizing(VertexConsumer vc) implements VertexConsumer {
+        //? if >=1.21 {
+        @Override public VertexConsumer addVertex(float x, float y, float z) { vc.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { vc.setColor(r, g, b, a); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { vc.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { vc.setUv1(u, v); return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { vc.setUv2(u, v); return this; }
+        //? if >=1.21.11 {
+        /*@Override public VertexConsumer setColor(int argb) { vc.setColor(argb); return this; }
+        @Override public VertexConsumer setLineWidth(float width) { vc.setLineWidth(width); return this; }
+        //? if >=26.3 {
+        /^@Override public VertexConsumer setUv3(float u, float v) { vc.setUv3(u, v); return this; }
+        ^///?}
+        *///?}
+        @Override public VertexConsumer setNormal(float x, float y, float z) {
+            float l = (float) Math.sqrt(x * x + y * y + z * z);
+            if (l > 1e-6f) { x /= l; y /= l; z /= l; }
+            vc.setNormal(x, y, z);
+            return this;
+        }
+        //?} else {
+        /*@Override public VertexConsumer vertex(double x, double y, double z) { vc.vertex(x, y, z); return this; }
         @Override public VertexConsumer color(int r, int g, int b, int a) { vc.color(r, g, b, a); return this; }
         @Override public VertexConsumer uv(float u, float v) { vc.uv(u, v); return this; }
         @Override public VertexConsumer overlayCoords(int u, int v) { vc.overlayCoords(u, v); return this; }
@@ -99,8 +136,8 @@ public final class Verts {
             vc.normal(x, y, z);
             return this;
         }
+        *///?}
     }
-    *///?}
 
     private Verts() {}
 }

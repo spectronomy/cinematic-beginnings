@@ -1,5 +1,7 @@
 package cinematicarrival.mixin;
 
+// Only up to 1.21.1: later versions have no Figura, and the hero is always drawn from the skin.
+//? if <1.21.11 {
 import cinematicarrival.client.render.ActorRenderer;
 import cinematicarrival.client.render.Puppet;
 import net.minecraft.client.model.PlayerModel;
@@ -17,3 +19,4 @@ abstract class PlayerModelMixin {
         if (Puppet.isDrawing(entity)) ActorRenderer.poseStandIn((PlayerModel<?>) (Object) this);
     }
 }
+//?}

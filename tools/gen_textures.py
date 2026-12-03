@@ -33,7 +33,7 @@ def page(seed):
     for y in range(64):
         for x in range(40):
             c = PAGE
-            if r.random() < 0.10:
+            if r.random() < 0.03:  # sparse fibres: more read as wear and noise
                 c = LINE
             d = min(x, 39 - x, y, 63 - y)
             if d == 0:
@@ -89,7 +89,7 @@ def book_page_world():
     im = page(1)
     pic = painting("world")
     frame(im, 4, 5, 32, 24)
-    text_lines(im, 4, 34, 36, 7, 21)
+    # no writing: the story of this world is not written yet, only its picture (the camera flies into it)
     im = im.resize((80, 128), Image.Resampling.NEAREST)
     im.paste(pic, (8, 10))
     return im

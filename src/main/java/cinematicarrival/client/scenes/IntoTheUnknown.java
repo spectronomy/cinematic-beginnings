@@ -27,6 +27,25 @@ public final class IntoTheUnknown implements Scene {
         return true;
     }
 
+    /** How far out of the rift (facing yaw) the stumble ends; the reach goes back to 1.1. */
+    private static final double OUT = 1.7;
+
+    /**
+     * How far the ground strays from the rift's own ground over the way out of it, where the actor stumbles, turns and
+     * reaches (walked three times), a body's width wide.
+     */
+    static double exitUneven(Env env, Vec3 p, float yaw) {
+        Vec3 out = Env.dir(yaw).scale(OUT + 0.2), side = new Vec3(-out.z, 0, out.x).normalize().scale(0.3);
+        double h0 = env.column(net.minecraft.util.Mth.floor(env.anchor.x + p.x), net.minecraft.util.Mth.floor(env.anchor.z + p.z)), worst = 0;
+        for (int i = 0; i <= 8; i++)
+            for (int s = -1; s <= 1; s++) {
+                Vec3 q = p.add(out.scale(i / 8.0)).add(side.scale(s));
+                double h = env.column(net.minecraft.util.Mth.floor(env.anchor.x + q.x), net.minecraft.util.Mth.floor(env.anchor.z + q.z));
+                worst = Math.max(worst, Double.isNaN(h) || Double.isNaN(h0) ? 9 : Math.abs(h - h0));
+            }
+        return worst;
+    }
+
     /** How far the ground strays from the level where play begins, over the way from p to it, a body's width wide. */
     static double uneven(Env env, Vec3 p) {
         Vec3 side = new Vec3(-p.z, 0, p.x).normalize().scale(0.3);
@@ -49,25 +68,31 @@ public final class IntoTheUnknown implements Scene {
         f.music = Sfx.music(env);
         f.musicAt = 9;
 
-        // the rift stands behind the spot where play begins, so the actor walks out of it toward the view. The way
-        // from the rift to that spot is walked three times (the stumble, the reach, the walk back): of the places that
-        // fit, the one where that way is level wins, so nobody steps down a block on the way; between equally level
-        // ones, the earlier (the direction the view wanted)
+        // the rift stands behind the spot where play begins, so the actor walks out of it toward the view. Its way out
+        // (the stumble, the turn, the reach) is walked three times: of the places that fit, one where that ground is
+        // level wins, so nobody stumbles down a block out of it; then one whose whole way to the spot is level too; then
+        // the earlier (near, the direction the view wanted). Where nothing near is level, a level place a little
+        // farther, off to a side (the closing wide shot stands behind the spot: the actor must not start at its lens),
+        // and they walk to the spot at the end; where there is none either, the least uneven
         Vec3 riftAt = null;
         float exitYaw = f.finalYaw;
         double best = Double.MAX_VALUE;
         int tried = 0;
-        for (double back : new double[]{2.6, 2.2, 3.0})
-            for (int i = 0; i < 10; i++, tried++) {
-                float y = f.finalYaw + (i == 0 ? 0 : (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 30);
+        for (double back : new double[]{2.6, 2.2, 3.0, 4.0, 5.0})
+            for (int i = 0; i < 12; i++, tried++) {
+                int turn = i == 0 ? 0 : (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 30;
+                if (back > 3 && Math.abs(turn) < 60) continue;
+                float y = f.finalYaw + turn;
                 Vec3 p = Env.dir(y).scale(-back);
                 if (!env.walkable(p, Vec3.ZERO) || !env.level(p.add(Env.dir(y + 90).scale(-0.8)), p.add(Env.dir(y + 90).scale(0.8)), 0.1)
                         || !roomAbove(env, p)) continue;
-                double score = uneven(env, p) + tried * 1e-4;
+                double score = exitUneven(env, p, y) * 10 + uneven(env, p) + tried * 1e-4;
                 if (score < best) { best = score; riftAt = p; exitYaw = y; }
             }
         if (riftAt == null) throw new Scene.Unfit("no room for the rift");
-        com.mojang.logging.LogUtils.getLogger().info("[cinematic_beginning] rift: the way out is {} blocks off level", String.format(java.util.Locale.ROOT, "%.2f", uneven(env, riftAt)));
+        com.mojang.logging.LogUtils.getLogger().info("[cinematic_beginning] rift: {} blocks out, its way out is {} blocks off level, the way to the spot {}",
+                String.format(java.util.Locale.ROOT, "%.1f", riftAt.horizontalDistance()), String.format(java.util.Locale.ROOT, "%.2f", exitUneven(env, riftAt, exitYaw)),
+                String.format(java.util.Locale.ROOT, "%.2f", uneven(env, riftAt)));
         Vec3 base = new Vec3(riftAt.x, env.groundRel(riftAt), riftAt.z);
         var colour = cinematicarrival.client.Config.PORTAL_COLOR.get();
         int palette = colour == cinematicarrival.client.Config.PortalColor.RANDOM ? r.nextInt(cinematicarrival.client.render.Rift.PALETTE_COUNT) : colour.ordinal();
@@ -97,7 +122,7 @@ public final class IntoTheUnknown implements Scene {
         a.to(t, 0.25f, Ease.OUT, P.ALPHA, 1);
         a.startPose(Pose.STAND);
         a.to(t, 0.4f, Ease.OUT, P.LEAN, 15, P.RA_X, -48, P.LA_X, -32, P.RA_Z, 24, P.LA_Z, 32, P.HEAD_P, 10, P.SHRUG, 1);
-        Vec3 stumble = Env.dir(exitYaw).scale(-0.9);
+        Vec3 stumble = riftAt.add(Env.dir(exitYaw).scale(OUT));
         a.to(t, 1.3f, Ease.WALK, P.X, (float) stumble.x, P.Z, (float) stumble.z);
         a.to(t + 0.35f, 0.4f, Ease.IN_OUT, P.ROLL, 5, P.LA_Z, 40, P.RA_Z, 16);
         a.to(t + 0.75f, 0.4f, Ease.IN_OUT, P.ROLL, -3, P.LA_Z, 18, P.RA_Z, 32);
@@ -116,7 +141,7 @@ public final class IntoTheUnknown implements Scene {
         float turned = Moves.turnInPlace(f, t, exitYaw + 180);
         a.look(t, 0.5f, riftMid);
         a.to(turned - 0.1f, 0.5f, Ease.OUT, P.HEAD_R, 0, P.SHRUG, 1.0f);
-        Vec3 reachPos = Env.dir(exitYaw).scale(-1.5);
+        Vec3 reachPos = riftAt.add(Env.dir(exitYaw).scale(OUT - 0.6));
         f.say(turned + 0.2f, "unknown", 3, false);
         a.to(turned, 1.2f, Ease.IN_OUT, P.X, (float) reachPos.x, P.Z, (float) reachPos.z);
         a.to(turned + 0.2f, 0.7f, Ease.OUT, P.RA_X, -95, P.RA_Y, 5, P.RA_Z, 0, P.LEAN, 10, P.BEND, 8);

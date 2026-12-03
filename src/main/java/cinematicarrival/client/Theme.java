@@ -91,8 +91,8 @@ public final class Theme {
     private static boolean inTwos(NativeImage img) {
         for (int y = 0; y < img.getHeight(); y += 2)
             for (int x = 0; x < img.getWidth(); x += 2) {
-                int c = img.getPixelRGBA(x, y);
-                if (img.getPixelRGBA(x + 1, y) != c || img.getPixelRGBA(x, y + 1) != c || img.getPixelRGBA(x + 1, y + 1) != c) return false;
+                int c = cinematicarrival.client.render.Verts.abgr(img, x, y);
+                if (cinematicarrival.client.render.Verts.abgr(img, x + 1, y) != c || cinematicarrival.client.render.Verts.abgr(img, x, y + 1) != c || cinematicarrival.client.render.Verts.abgr(img, x + 1, y + 1) != c) return false;
             }
         return true;
     }

@@ -27,7 +27,7 @@ gradle.taskGraph.whenReady {
 
 modstitch {
     minecraftVersion = mcVersion
-    javaVersion = if (stonecutter.eval(mcVersion, ">=1.20.5")) 21 else 17
+    javaVersion = if (stonecutter.eval(mcVersion, ">=26.1")) 25 else if (stonecutter.eval(mcVersion, ">=1.20.5")) 21 else 17
     parchment { prop("parchment.version")?.let { mappingsVersion = it } }
     metadata {
         modId = theModId
@@ -42,6 +42,9 @@ modstitch {
         replacementProperties.put("pack_format", if (stonecutter.eval(mcVersion, ">=1.21")) "34" else "15")
         // Forge 1.20.1 runs on SRG names: its mixins need the refmap the build writes (Fabric's are remapped in the jar)
         replacementProperties.put("refmap", if (loader == "forge") " \"refmap\": \"$theModId.refmap.json\"," else "")
+        // client mixins of some versions only: the Figura stand-in's up to 1.21.1 (no Figura later), the GUI's 3D
+        // scenes' from 1.21.11 (Gui3D)
+        replacementProperties.put("version_mixins", if (stonecutter.eval(mcVersion, "<1.21.11")) ", \"LivingEntityRendererMixin\", \"PlayerModelMixin\"" else ", \"GuiStateAccess\"")
     }
     loom { prop("deps.fabric_loader")?.let { fabricLoaderVersion = it } }
     moddevgradle {
@@ -53,7 +56,7 @@ modstitch {
         addMixinsToModManifest = true
         configs.register(theModId)
     }
-    // gradlew :<node>:runAutotest [-Pscenes=...] [-Pfps=N] [-Pfigura] [-Pavatar=<folder>]. packtest: the
+    // gradlew :<node>:runAutotest [-Pscenes=...] [-Pfps=N] [-Pfigura] [-Pavatar=<folder>]: see CLAUDE.md. packtest: the
     // same autotest with -PpackDir=<folder> (a real modpack's game folder) as the game directory.
     fun autotest(run: dev.isxander.modstitch.base.extensions.RunConfig, dir: File) = run.apply {
         client()
@@ -61,8 +64,11 @@ modstitch {
         runDirs[name] = dir
         jvmArgs.add(providers.gradleProperty("scenes").orElse("all").map { "-Dcinematic_beginning.autotest=$it" })
         jvmArgs.add(providers.gradleProperty("fps").orElse("1").map { "-Dcinematic_beginning.autotest.fps=$it" })
-        jvmArgs.add(providers.gradleProperty("avatar").orElse("").map { "-Dcinematic_beginning.autotest.avatar=$it" })
+        jvmArgs.add(providers.gradleProperty("avatar").orElse(rootProject.file("tools/figura-test-avatar").absolutePath).map { "-Dcinematic_beginning.autotest.avatar=$it" })
         programArgs.addAll("--width", "1280", "--height", "720")
+        // the same player on every node (NeoForge and Forge runs are "Dev"; Fabric would pick a random name), so the
+        // same default skin and frames that compare across versions
+        if (loader == "fabric") programArgs.addAll("--username", "Dev")
     }
     runs {
         register("autotest") { autotest(this, rootProject.file("run-autotest/$node")) }
@@ -89,6 +95,53 @@ stonecutter {
                 "CompiledSection" to "CompiledChunk", "rebuildSectionAsync" to "rebuildChunkAsync", "area.sections" to "area.chunks",
                 "hasRenderedAllSections" to "hasRenderedAllChunks"))
             string(old) { replace(new, before) }
+        // 1.21.11 renamed these
+        val v1211 = stonecutter.eval(mcVersion, ">=1.21.11")
+        string(v1211) { replace("ResourceLocation.fromNamespaceAndPath(", "Identifier.fromNamespaceAndPath(") }
+        string(v1211) { replace("ResourceLocation", "Identifier") }
+        string(v1211) { replace("net.minecraft.Util", "net.minecraft.util.Util") }
+        string(v1211 && !stonecutter.eval(mcVersion, ">=26.2")) { replace("getToasts()", "getToastManager()") }
+        string(v1211) { replace("setPixelRGBA(", "setPixelABGR(") }
+        string(v1211) { replace("getMinBuildHeight()", "getMinY()") }
+        string(v1211) { replace("EnchantTableRenderer.BOOK_LOCATION", "EnchantTableRenderer.BOOK_TEXTURE") }
+        // render types: the type is in its own package, its factories in RenderTypes
+        string(v1211) { replace("import net.minecraft.client.renderer.RenderType;", "import net.minecraft.client.renderer.rendertype.RenderType;") }
+        val v261 = stonecutter.eval(mcVersion, ">=26.1")
+        for (f in listOf("entityTranslucent", "entitySolid", "beaconBeam", "lightning"))
+            string(v1211) { replace("RenderType.$f(", "net.minecraft.client.renderer.rendertype.RenderTypes.$f(") }
+        // 26.1 calls the no-cull cutout plain "entityCutout"
+        string(v1211 && !v261) { replace("RenderType.entityCutoutNoCull(", "net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutNoCull(") }
+        string(v261) { replace("RenderType.entityCutoutNoCull(", "net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(") }
+        // 26.1 renamed these (the GUI is "extracted" now)
+        string(v261) { replace("GuiGraphics", "GuiGraphicsExtractor") }
+        string(v261) { replace("g.drawString(", "g.text(") }
+        string(v261) { replace("g.renderOutline(", "g.outline(") }
+        string(v261) { replace("import net.minecraft.client.renderer.LightTexture;", "import net.minecraft.util.LightCoordsUtil;") }
+        string(v261) { replace("LightTexture.FULL_BRIGHT", "LightCoordsUtil.FULL_BRIGHT") }
+        string(v261) { replace(".getTags()", ".entityTags()") }
+        string(v261) { replace("getBlockRenderer().getBlockModel(state)", "getModelManager().getBlockStateModelSet().get(state)") }
+        string(v261) { replace("SoundEvents.COW_AMBIENT", "SoundEvents.COW_SOUNDS.get(net.minecraft.world.entity.animal.cow.CowSoundVariants.SoundSet.CLASSIC).ambientSound().value()") }
+        string(v261) { replace("PayloadTypeRegistry.playS2C()", "PayloadTypeRegistry.clientboundPlay()") }
+        string(v261) { replace("PayloadTypeRegistry.playC2S()", "PayloadTypeRegistry.serverboundPlay()") }
+        // and the light at a place: in LevelRenderer on 26.1, LightCoordsUtil from 26.2
+        val v262 = stonecutter.eval(mcVersion, ">=26.2")
+        string(v261 && !v262) { replace("LevelRenderer.getLightColor(", "LevelRenderer.getLightCoords(") }
+        string(v262) { replace("LevelRenderer.getLightColor(", "net.minecraft.util.LightCoordsUtil.getLightCoords(") }
+        // 26.2: no buffer source (Buffers stands in for it); screens, overlays and toasts belong to the Gui
+        string(v262) { replace("net.minecraft.client.renderer.MultiBufferSource", "cinematicarrival.client.render.MultiBufferSource") }
+        string(v262) { replace("mc.screen", "mc.gui.screen()") }
+        string(v262) { replace("mc.setScreen(", "mc.gui.setScreen(") }
+        string(v262) { replace("Minecraft.getInstance().setScreen(", "Minecraft.getInstance().gui.setScreen(") }
+        string(v262) { replace("mc.getOverlay()", "mc.gui.overlay()") }
+        string(v262) { replace("getToasts()", "gui.toastManager()") }
+        string(v262) { replace("mc.getMainRenderTarget()", "mc.gameRenderer.mainRenderTarget()") }
+        string(v262) { replace("gameRenderer.getLighting()", "gameRenderer.lighting()") }
+        string(v262) { replace("Sheets.cutoutBlockSheet()", "Sheets.cutoutBlockItemSheet()") }
+        // 26.3: a pose stack rotates, and the textures API moved
+        val v263 = stonecutter.eval(mcVersion, ">=26.3")
+        // (by receiver: ".rotate(" is also JOML's, and a replacement works both ways)
+        for (stack in listOf("ps", "pose", "p3")) string(v263) { replace("$stack.mulPose(", "$stack.rotate(") }
+        string(v263) { replace("com.mojang.blaze3d.textures.FilterMode", "com.mojang.renderpearl.api.textures.FilterMode") }
     }
 }
 
@@ -107,7 +160,18 @@ dependencies {
     // Forge Config API Port carries night-config inside its jar, which a dev run does not open
     prop("deps.nightconfig")?.let { runtimeOnly("com.electronwill.night-config:core:$it"); runtimeOnly("com.electronwill.night-config:toml:$it") }
     prop("deps.fabric_api")?.let { "modstitchModImplementation"("net.fabricmc.fabric-api:fabric-api:$it") }
-    if (providers.gradleProperty("figura").isPresent) prop("deps.figura")?.let { modRuntime("maven.modrinth:figura:$it") }
+    if (providers.gradleProperty("figura").isPresent) prop("deps.figura")?.let {
+        modRuntime("maven.modrinth:figura:$it")
+        // a Fabric dev run does not open the libraries Figura carries inside its jar (luaj...): put them on the classpath
+        if (loader == "fabric") {
+            val jar = configurations.detachedConfiguration(dependencies.create("maven.modrinth:figura:$it")).apply { isTransitive = false }
+            runtimeOnly(files(provider { zipTree(jar.singleFile).matching { include("META-INF/jars/luaj-*.jar", "META-INF/jars/nv-websocket-*.jar") }.files }))
+        }
+    }
+    // -PdevMods=<coordinates,...>: more mods for a dev run, remapped like the ones above (from a repository: a local file
+    // is not remapped). A Forge 1.20.1 mod is published on SRG names, and from a game folder's mods/ its mixins fail in a
+    // dev run (e.g. maven.modrinth:oculus:1.20.1-1.8.0,maven.modrinth:embeddium:0.3.31+mc1.20.1 for a shader check)
+    providers.gradleProperty("devMods").orNull?.split(',')?.forEach { modRuntime(it.trim()) }
 }
 
 tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }

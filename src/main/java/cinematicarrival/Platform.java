@@ -41,7 +41,10 @@ public final class Platform {
 
     /** A NeoForge-style config (on Fabric through Forge Config API Port); client: the CLIENT type, else SERVER. */
     public static void registerConfig(boolean client, ModConfigSpec spec) {
-        //? if fabric && >=1.21 {
+        //? if fabric && >=1.21.11 {
+        /*fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry.INSTANCE.register(CinematicArrival.ID,
+                client ? net.neoforged.fml.config.ModConfig.Type.CLIENT : net.neoforged.fml.config.ModConfig.Type.SERVER, spec);
+        *///?} elif fabric && >=1.21 {
         /*fuzs.forgeconfigapiport.fabric.api.neoforge.v4.NeoForgeConfigRegistry.INSTANCE.register(CinematicArrival.ID,
                 client ? net.neoforged.fml.config.ModConfig.Type.CLIENT : net.neoforged.fml.config.ModConfig.Type.SERVER, spec);
         *///?} elif fabric {

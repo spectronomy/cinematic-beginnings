@@ -78,6 +78,9 @@ final class HudOverlay {
      */
     private static final net.minecraft.resources.ResourceLocation LINE_BOX = cinematicarrival.CinematicArrival.id("dialogue/line"),
             NARRATOR_BOX = cinematicarrival.CinematicArrival.id("dialogue/narrator");
+    //? if >=1.21.11 {
+    /*private static final Style DIALOGUE = Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(cinematicarrival.CinematicArrival.id("dialogue")));
+    *///?} else
     private static final Style DIALOGUE = Style.EMPTY.withFont(cinematicarrival.CinematicArrival.id("dialogue"));
 
     /** White captions, centred in the lower bar with a quiet fade at each end. */
@@ -92,16 +95,26 @@ final class HudOverlay {
             List<Component> rows = font.getSplitter().splitLines(full, (int) (w * 0.7f / scale), DIALOGUE).stream()
                     .map(r -> (Component) Component.literal(r.getString()).withStyle(DIALOGUE)).toList();
             float y = h - barH / 2f - rows.size() * 5.5f * scale + (1 - in) * 3;
+            //? if >=1.21.11 {
+            /*g.pose().pushMatrix();
+            g.pose().translate(w / 2f, y);
+            g.pose().scale(scale, scale);
+            *///?} else {
             g.pose().pushPose();
             g.pose().translate(w / 2f, y, 0);
             g.pose().scale(scale, scale, 1);
+            //?}
             int a = Math.max(4, (int) (alpha * 255)) << 24, widest = 0;
             for (Component row : rows) widest = Math.max(widest, font.width(row));
-            g.setColor(1, 1, 1, alpha);
-            box(g, line.narrator() ? NARRATOR_BOX : LINE_BOX, -widest / 2 - 8, -5, widest + 16, rows.size() * 11 + 8);
-            g.setColor(1, 1, 1, 1);
+            // a faint grey backdrop, so the words read over a bright sky without the cinema bars
+            if (Config.SUBTITLE_BACKGROUND.get())
+                g.fill(-widest / 2 - 5, -3, widest / 2 + 5, rows.size() * 11, (int) (alpha * 140) << 24 | 0x2A2A2A);
+            box(g, line.narrator() ? NARRATOR_BOX : LINE_BOX, -widest / 2 - 8, -5, widest + 16, rows.size() * 11 + 8, alpha);
             for (int i = 0; i < rows.size(); i++)
                 g.drawString(font, rows.get(i), -font.width(rows.get(i)) / 2, i * 11, 0xFFFFFF | a, true);
+            //? if >=1.21.11 {
+            /*g.pose().popMatrix();
+            *///?} else
             g.pose().popPose();
         }
     }
@@ -125,7 +138,18 @@ final class HudOverlay {
     private HudOverlay() {}
 
     /** The dialogue box: a GUI sprite (docs/ADDONS.md), empty unless a resource pack draws one. */
-    private static void box(GuiGraphics g, net.minecraft.resources.ResourceLocation sprite, int x, int y, int w, int h) {
+    private static void box(GuiGraphics g, net.minecraft.resources.ResourceLocation sprite, int x, int y, int w, int h, float alpha) {
+        //? if >=1.21.11 {
+        /*g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, sprite, x, y, w, h, net.minecraft.util.ARGB.white(alpha));
+        *///?} else {
+        g.setColor(1, 1, 1, alpha);
+        boxSprite(g, sprite, x, y, w, h);
+        g.setColor(1, 1, 1, 1);
+        //?}
+    }
+
+    //? if <1.21.11 {
+    private static void boxSprite(GuiGraphics g, net.minecraft.resources.ResourceLocation sprite, int x, int y, int w, int h) {
         //? if >=1.21 {
         g.blitSprite(sprite, x, y, w, h);
         //?} else {
@@ -144,6 +168,7 @@ final class HudOverlay {
                 }
         *///?}
     }
+    //?}
 
     //? if <1.21 {
     /*private record Box(net.minecraft.resources.ResourceLocation tex, int w, int h, int border) {}

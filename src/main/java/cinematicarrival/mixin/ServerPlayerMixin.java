@@ -25,8 +25,13 @@ import java.util.function.BooleanSupplier;
 /** Server side on plain Minecraft, the same on every loader: see ServerHooks. */
 @Mixin(ServerPlayer.class)
 abstract class ServerPlayerMixin {
+    //? if >=1.21.11 {
+    /*@Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
+    private void cinematic_beginning$shield(net.minecraft.server.level.ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    *///?} else {
     @Inject(method = "hurt", at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$shield(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    //?}
         if (ServerHooks.shield((ServerPlayer) (Object) this, source)) cir.setReturnValue(false);
     }
 

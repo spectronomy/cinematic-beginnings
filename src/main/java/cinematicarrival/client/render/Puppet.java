@@ -14,6 +14,17 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
+//? if >=1.21.11 {
+/*/^* Not on 1.21.11 and later: Figura has no build there, and the hero is always drawn from the skin (ActorRenderer). ^/
+public final class Puppet {
+    static float[] pose;
+    static final boolean failed = true, MODEL_MODS = false;
+
+    static void draw(AbstractClientPlayer player, float[] v, Vec3 hips, float speed, PoseStack ps, MultiBufferSource buffers, int light) {}
+
+    public static boolean isDrawing(Entity e) { return false; }
+}
+*///?} else {
 /**
  * A stand-in for the actor, drawn by the player's own renderer. It carries the player's profile, so a mod that dresses
  * players (Figura) finds the player's avatar on it, and it takes the actor's pose (PlayerModelMixin). Never in the world.
@@ -81,3 +92,4 @@ public final class Puppet extends RemotePlayer {
 
     public static boolean isDrawing(Entity e) { return pose != null && e == current; }
 }
+//?}

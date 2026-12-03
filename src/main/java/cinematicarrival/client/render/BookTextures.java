@@ -4,7 +4,6 @@ import cinematicarrival.CinematicArrival;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.EnchantTableRenderer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
@@ -40,7 +39,7 @@ public final class BookTextures {
             int s = Math.max(1, 1024 / base.getWidth()); // 16 texels per model pixel for the paintings
             NativeImage big = new NativeImage(base.getWidth() * s, base.getHeight() * s, true);
             for (int y = 0; y < big.getHeight(); y++)
-                for (int x = 0; x < big.getWidth(); x++) big.setPixelRGBA(x, y, base.getPixelRGBA(x / s, y / s));
+                for (int x = 0; x < big.getWidth(); x++) big.setPixelRGBA(x, y, Verts.abgr(base, x / s, y / s));
             int unit = big.getWidth() / 64; // texels per model pixel
             paste(big, rm, left, LEFT_U * unit, PAGE_V * unit, PAGE_W * unit, PAGE_H * unit);
             paste(big, rm, right, RIGHT_U * unit, PAGE_V * unit, PAGE_W * unit, PAGE_H * unit);
@@ -50,9 +49,7 @@ public final class BookTextures {
             paste(big, rm, back, 24 * unit, 10 * unit, PAGE_W * unit, PAGE_H * unit);
             paste(big, rm, front, 29 * unit, 10 * unit, PAGE_W * unit, PAGE_H * unit);
             ResourceLocation id = CinematicArrival.id("dynamic/book_" + name);
-            DynamicTexture texture = new DynamicTexture(big);
-            texture.setFilter(false, false);
-            Minecraft.getInstance().getTextureManager().register(id, texture);
+            Minecraft.getInstance().getTextureManager().register(id, Verts.texture(big));
             return id;
         } catch (Exception e) {
             com.mojang.logging.LogUtils.getLogger().warn("[cinematic_beginning] could not paint the book pages, using the vanilla texture", e);
@@ -65,7 +62,7 @@ public final class BookTextures {
         try (var stream = rm.open(art); NativeImage page = NativeImage.read(stream)) {
             for (int j = 0; j < h; j++)
                 for (int i = 0; i < w; i++) // the model's open page shows its texture turned half round: the art goes in that way
-                    into.setPixelRGBA(x + w - 1 - i, y + h - 1 - j, page.getPixelRGBA(i * page.getWidth() / w, j * page.getHeight() / h));
+                    into.setPixelRGBA(x + w - 1 - i, y + h - 1 - j, Verts.abgr(page, i * page.getWidth() / w, j * page.getHeight() / h));
         }
     }
 

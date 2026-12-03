@@ -1,7 +1,7 @@
 # Cinematic: Beginning for modpack authors
 
-This works the same on every build of the mod (NeoForge 1.21.1, Fabric 1.21.1, Forge 1.20.1, Fabric 1.20.1; on Fabric
-the config files come through Forge Config API Port). You can ship the mod set up the way you want it. Your players then see the intro you prepared without changing any
+This works the same on every build of the mod (NeoForge 1.21.1, Fabric 1.21.1, 1.21.11 and 26.x, Forge 1.20.1,
+Fabric 1.20.1; on Fabric the config files come through Forge Config API Port). You can ship the mod set up the way you want it. Your players then see the intro you prepared without changing any
 settings themselves. This takes no code and no extra mods: two config files and, if you like, a theme folder.
 
 | What you want | What to put in your pack |

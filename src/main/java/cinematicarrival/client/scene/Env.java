@@ -50,7 +50,10 @@ public final class Env {
         this.anchor = anchor;
         BlockPos p = BlockPos.containing(anchor);
         Holder<net.minecraft.world.level.biome.Biome> b = level.getBiome(p);
-        snowy = b.is(C_SNOWY) || b.value().coldEnoughToSnow(p) || level.getBlockState(p).is(BlockTags.SNOW);
+        snowy = b.is(C_SNOWY) || b.value().coldEnoughToSnow(p
+                //? if >=1.21.11
+                /*, level.getSeaLevel()*/
+        ) || level.getBlockState(p).is(BlockTags.SNOW);
         water = b.is(BiomeTags.IS_BEACH) || b.is(BiomeTags.IS_OCEAN) || b.is(BiomeTags.IS_RIVER);
         if (b.is(C_SWAMP)) biome = Biome.SWAMP;
         else if (b.is(C_DESERT) || b.is(C_BADLANDS)) biome = Biome.DESERT;

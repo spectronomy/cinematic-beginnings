@@ -32,7 +32,7 @@ public final class ConfigScreen {
         Minecraft mc = Minecraft.getInstance();
         boolean inWorld = mc.level != null;
         // watching an intro again is for operators (as /cinematic replay is): a tool for building worlds, not a menu toy
-        boolean canWatch = inWorld && mc.player != null && mc.player.hasPermissions(2);
+        boolean canWatch = inWorld && mc.player != null && cinematicarrival.ServerHooks.isOp(mc.player);
         String watchTip = !inWorld ? "preview.no_world" : !canWatch ? "preview.ops_only" : null;
         List<String> ids = Director.SCENES.stream().map(Scene::id).toList();
 
@@ -108,8 +108,15 @@ public final class ConfigScreen {
                 .option(toggle("letterbox", Config.LETTERBOX))
                 .option(toggle("dialogue", Config.DIALOGUE))
                 .option(toggle("subtitles", Config.SUBTITLES))
+                .option(toggle("subtitle_background", Config.SUBTITLE_BACKGROUND))
                 .option(toggle("skip_hint", Config.SKIP_HINT))
                 .option(toggle("blinking", Config.BLINKING))
+                .option(Option.<String>createBuilder()
+                        .name(t("eyes"))
+                        .description(OptionDescription.of(t("eyes.tip")))
+                        .binding("0", EyePicker::get, EyePicker::set)
+                        .customController(EyePicker::new)
+                        .build())
                 .option(toggle("calm", Config.CALM))
                 .build();
 

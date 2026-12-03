@@ -11,6 +11,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** No block outline in the film. */
 @Mixin(LevelRenderer.class)
 abstract class LevelRendererMixin {
+    //? if >=26.2 {
+    /*@Inject(method = "submitHitOutline", at = @At("HEAD"), cancellable = true)
+    *///?} else
     @Inject(method = "renderHitOutline", at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$outline(CallbackInfo ci) { if (FilmManager.active()) ci.cancel(); }
 }

@@ -19,8 +19,7 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
                     @Override public net.minecraft.resources.ResourceLocation getFabricId() { return CinematicArrival.id("film"); }
                     @Override public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager rm) { reloaded(); }
                 });
-        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(c ->
-                ClientEvents.renderLevel(c.matrixStack(), c.camera().getPosition(), ClientEvents.partialTick()));
+        rendering();
     }
 *///?} elif forge {
 /*public final class CinematicArrivalClient {
@@ -33,10 +32,7 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent e) -> e.enqueueWork(Director::collectAddonScenes));
         modBus.addListener((net.minecraftforge.client.event.RegisterClientReloadListenersEvent e) ->
                 e.registerReloadListener((ResourceManagerReloadListener) rm -> reloaded()));
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderLevelStageEvent r) -> {
-            if (r.getStage() == net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES)
-                ClientEvents.renderLevel(r.getPoseStack(), r.getCamera().getPosition(), r.getPartialTick());
-        });
+        rendering();
     }
 *///?} else {
 @net.neoforged.fml.common.Mod(value = CinematicArrival.ID, dist = net.neoforged.api.distmarker.Dist.CLIENT)
@@ -48,12 +44,42 @@ public final class CinematicArrivalClient {
                 (net.neoforged.neoforge.client.gui.IConfigScreenFactory) (m, parent) -> ConfigScreen.create(parent));
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent e) ->
                 e.registerReloadListener((ResourceManagerReloadListener) rm -> reloaded()));
+        rendering();
+    }
+//?}
+
+    /** The hero and the props, drawn in the world right after its entities. */
+    private static void rendering() {
+        //? if fabric && >=26.2 {
+        /*// 26.2 draws from what the frame collects: the hero and the props are handed in with the rest
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(c ->
+                ClientEvents.renderLevel(c.poseStack(), c.levelState().cameraRenderState.pos, ClientEvents.partialTick(), c.submitNodeCollector()));
+        net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(c -> cinematicarrival.client.render.Gui3D.create(null));
+        *///?} elif fabric && >=26.1 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.AFTER_SOLID_FEATURES.register(c ->
+                ClientEvents.renderLevel(c.poseStack(), c.levelState().cameraRenderState.pos, ClientEvents.partialTick()));
+        // the GUI's 3D scenes (the library, the settings' rift) are drawn into a texture of their own
+        net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(c -> cinematicarrival.client.render.Gui3D.create(c.bufferSource()));
+        *///?} elif fabric && >=1.21.11 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.AFTER_ENTITIES.register(c ->
+                ClientEvents.renderLevel(c.matrices(), c.worldState().cameraRenderState.pos, ClientEvents.partialTick()));
+        // the GUI's 3D scenes (the library, the settings' rift) are drawn into a texture of their own
+        net.fabricmc.fabric.api.client.rendering.v1.SpecialGuiElementRegistry.register(c -> cinematicarrival.client.render.Gui3D.create(c.vertexConsumers()));
+        *///?} elif fabric {
+        /*net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(c ->
+                ClientEvents.renderLevel(c.matrixStack(), c.camera().getPosition(), ClientEvents.partialTick()));
+        *///?} elif forge {
+        /*net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderLevelStageEvent r) -> {
+            if (r.getStage() == net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES)
+                ClientEvents.renderLevel(r.getPoseStack(), r.getCamera().getPosition(), r.getPartialTick());
+        });
+        *///?} else {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent r) -> {
             if (r.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES)
                 ClientEvents.renderLevel(r.getPoseStack(), r.getCamera().getPosition(), r.getPartialTick().getGameTimeDeltaPartialTick(false));
         });
+        //?}
     }
-//?}
 
     /** Fabric: the server's intros (on NeoForge and Forge, Network registers both directions itself). */
     static void receive() {

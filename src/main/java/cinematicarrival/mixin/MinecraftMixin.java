@@ -16,8 +16,10 @@ abstract class MinecraftMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void cinematic_beginning$tick(CallbackInfo ci) { ClientEvents.tick(); }
 
+    //? if <26.2 {
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$screen(Screen screen, CallbackInfo ci) { if (ClientEvents.refuse(screen)) ci.cancel(); }
+    //?}
 
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$attack(CallbackInfoReturnable<Boolean> cir) { if (FilmManager.active()) cir.setReturnValue(false); }
@@ -25,6 +27,9 @@ abstract class MinecraftMixin {
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$mine(boolean leftClick, CallbackInfo ci) { if (FilmManager.active()) ci.cancel(); }
 
+    //? if >=26.1 {
+    /*@Inject(method = {"startUseItem", "pickBlockOrEntity"}, at = @At("HEAD"), cancellable = true)
+    *///?} else
     @Inject(method = {"startUseItem", "pickBlock"}, at = @At("HEAD"), cancellable = true)
     private void cinematic_beginning$use(CallbackInfo ci) { if (FilmManager.active()) ci.cancel(); }
 }

@@ -44,7 +44,11 @@ public final class ServerHooks {
 
     /** /cinematic replay [players] [scene]: operators only, it is a tool for building worlds and for development. */
     public static void registerCommands(CommandDispatcher<CommandSourceStack> d) {
-        d.register(Commands.literal("cinematic").requires(s -> s.hasPermission(2))
+        d.register(Commands.literal("cinematic").requires(s ->
+                //? if >=1.21.11 {
+                /*s.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
+                *///?} else
+                s.hasPermission(2))
                 .then(Commands.literal("replay")
                         .executes(c -> replay(c.getSource(), List.of(c.getSource().getPlayerOrException()), ""))
                         .then(Commands.argument("players", EntityArgument.players())
@@ -73,8 +77,21 @@ public final class ServerHooks {
         if (p == null) return;
         if (!playing) { PROTECTED.remove(p.getUUID()); return; }
         // previews: only where the shield cannot be abused
-        var server = p.getServer();
-        if (PROTECTED.containsKey(p.getUUID()) || server != null && (server.isSingleplayerOwner(p.getGameProfile()) || p.hasPermissions(2))) protect(p);
+        var server = p.level().getServer();
+        if (PROTECTED.containsKey(p.getUUID()) || server != null && (server.isSingleplayerOwner(
+                //? if >=1.21.11 {
+                /*p.nameAndId()
+                *///?} else
+                p.getGameProfile()
+        ) || isOp(p))) protect(p);
+    }
+
+    /** An operator (permission level 2). */
+    public static boolean isOp(Player p) {
+        //? if >=1.21.11 {
+        /*return p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+        *///?} else
+        return p.hasPermissions(2);
     }
 
     private static void protect(ServerPlayer p) {
@@ -82,7 +99,7 @@ public final class ServerHooks {
     }
 
     static boolean isProtected(Player p) {
-        return !p.level().isClientSide && PROTECTED.containsKey(p.getUUID());
+        return !p.level().isClientSide() && PROTECTED.containsKey(p.getUUID());
     }
 
     public static void onLogout(ServerPlayer p) {

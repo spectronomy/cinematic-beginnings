@@ -8,8 +8,11 @@ Two ways to change the mod:
 - **Addon mods.** New scenes, replacing a built-in scene, reacting while a film plays, and starting a scene from your
   code.
 
-The mod exists for NeoForge 1.21.1, Fabric 1.21.1, Forge 1.20.1 and Fabric 1.20.1, mod id `cinematic_beginning`.
-The API is the same on all of them; only how you listen for its two events depends on the loader (sections 3 and 5).
+The mod exists for NeoForge 1.21.1, Fabric 1.21.1, Forge 1.20.1, Fabric 1.20.1, Fabric 1.21.11 and Fabric
+26.1.1-26.1.2, 26.2 and 26.3, mod id `cinematic_beginning`. The API is the same on all of them; only how you listen for
+its two events depends on the loader (sections 3 and 5), and Minecraft's own names change between versions (on 26.2 and
+later, which have no `MultiBufferSource`, a `Film.Prop` draws into the mod's `cinematicarrival.client.render.MultiBufferSource`,
+used the same way: `getBuffer(renderType)`).
 On 1.20.1 the dialogue boxes of section 1 are the same files: the mod draws them itself there, since 1.20.1 has no GUI
 sprites.
 
